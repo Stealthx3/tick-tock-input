@@ -220,6 +220,15 @@ void PieInputArea::notePointer(QPointF p)
     }
 }
 
+bool PieInputArea::movedTo(QPointF p)
+{
+    if (m_lastPointer && *m_lastPointer == p) {
+        return false;
+    }
+    m_lastPointer = p;
+    return true;
+}
+
 void PieInputArea::resetPointer()
 {
     m_pointerSeen = false;
@@ -227,12 +236,15 @@ void PieInputArea::resetPointer()
 
 void PieInputArea::modifierTapped(const QString &key, qreal x, qreal y)
 {
+    // The pie opens where the pointer is: a report at that spot is not motion.
+    m_lastPointer = QPointF(x, y);
     route({"keyboard", "key-tap", key.toStdString(), x, y, 0});
 }
 
 void PieInputArea::mousePressEvent(QMouseEvent *e)
 {
     const QString d = deviceOf(e);
+    m_lastPointer = e->position();
     notePointer(e->position());
     route({d.toStdString(), "press", buttonOf(d, e->button()).toStdString(), e->position().x(), e->position().y(), 0});
     e->accept();
@@ -241,6 +253,7 @@ void PieInputArea::mousePressEvent(QMouseEvent *e)
 void PieInputArea::mouseReleaseEvent(QMouseEvent *e)
 {
     const QString d = deviceOf(e);
+    m_lastPointer = e->position();
     route({d.toStdString(), "release", buttonOf(d, e->button()).toStdString(), e->position().x(), e->position().y(), 0});
     e->accept();
 }
@@ -248,6 +261,12 @@ void PieInputArea::mouseReleaseEvent(QMouseEvent *e)
 void PieInputArea::mouseMoveEvent(QMouseEvent *e)
 {
     notePointer(e->position());
+    if (!movedTo(e->position())) {
+        // A still pointer is not input: it must not switch the active input
+        // or take the aim from the keys (rule 1.9).
+        e->accept();
+        return;
+    }
     route({deviceOf(e).toStdString(), "move", "", e->position().x(), e->position().y(), 0});
     e->accept();
 }
@@ -255,6 +274,12 @@ void PieInputArea::mouseMoveEvent(QMouseEvent *e)
 void PieInputArea::hoverEnterEvent(QHoverEvent *e)
 {
     notePointer(e->position());
+    if (!movedTo(e->position())) {
+        // A still pointer is not input: it must not switch the active input
+        // or take the aim from the keys (rule 1.9).
+        e->accept();
+        return;
+    }
     route({deviceOf(e).toStdString(), "move", "", e->position().x(), e->position().y(), 0});
     e->accept();
 }
@@ -262,6 +287,12 @@ void PieInputArea::hoverEnterEvent(QHoverEvent *e)
 void PieInputArea::hoverMoveEvent(QHoverEvent *e)
 {
     notePointer(e->position());
+    if (!movedTo(e->position())) {
+        // A still pointer is not input: it must not switch the active input
+        // or take the aim from the keys (rule 1.9).
+        e->accept();
+        return;
+    }
     route({deviceOf(e).toStdString(), "move", "", e->position().x(), e->position().y(), 0});
     e->accept();
 }
