@@ -49,6 +49,16 @@ if(TICKTOCK_BUILD_RENDERER)
     add_subdirectory(src/renderer)
 endif()
 
+# Host layer: the first test's app (milestone M1), on Plasma's libtaskmanager
+# and layer-shell-qt. Off in the Plasma-free CI job.
+if(TICKTOCK_BUILD_HOST)
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Gui Qml Quick DBus)
+    find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config) # LibTaskManager's config needs it too
+    find_package(LibTaskManager REQUIRED)
+    find_package(LayerShellQt REQUIRED)
+    add_subdirectory(src/host)
+endif()
+
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()

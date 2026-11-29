@@ -28,11 +28,13 @@ Scope, dependencies, prototype and done check are in `README.md`. Design sources
 
 Set at milestone M0 by the integration session (`tick-tock-shell`, plan sections 4, 7 and 8). The layers are separate CMake targets, and dependencies point host to renderer to core only:
 
-- `src/core`: `TickTock::InputCore`, C++ standard library only (no Qt GUI, no Plasma).
-- `src/renderer`: the QML module `org.ticktock.input` on Qt Quick; it links the core.
-- No host layer yet: this component needs none at M0.
+- `src/core`: `TickTock::InputCore`: raw events, intents, the matrix reader and `InputRouter` (`input.h`). The release 1 desktop rows are data in `data/desktop-release1.json`, documented in `docs/matrix-data.md`. C++ standard library, plus Qt Core for reading the matrix only.
+- `src/renderer`: the QML module `org.ticktock.input` on Qt Quick: `PieInputArea`, which turns Qt input events into raw events and drives a `PieController` (by its QObject interface, no link to the engine). `QT_LOGGING_RULES="org.ticktock.input.debug=true"` logs every routed event.
+- `src/host`: Plasma host code, on libtaskmanager and layer-shell-qt: `tick-tock-first-test`, milestone M1's prototype (a pie of open windows on Meta), with its KWin script (`src/host/firsttest/kwinscript`, JavaScript, no compiled plugin). Off with `-DTICKTOCK_BUILD_HOST=OFF`.
 
-Requirements: CMake 3.24, ECM and KDE Frameworks 6.13, Qt 6.8 (Core, Qml, Quick).
+Requirements: CMake 3.24, ECM and KDE Frameworks 6.13, Qt 6.8 (Core, Qml, Quick, Test, DBus); for the host also libtaskmanager (plasma-workspace), layer-shell-qt, and for the end-to-end test KWin, Wayland and plasma-wayland-protocols.
+
+Tests: `tick-tock-input.core.router` (the matrix rows as a table, mode switching, a matrix change as a data edit) and `tick-tock-input.e2e.first-test`, milestone M1's exit check in a headless nested KWin. The end-to-end test runs where the engine's QML module is in the same build (tick-tock-shell's integration build) or at `-DTICKTOCK_PIEENGINE_QML_DIR=`; `TICKTOCK_TEST_KEEP=<dir>` keeps its logs.
 
 ```sh
 cmake -S . -B build -G Ninja -DBUILD_TESTING=ON        # add -DTICKTOCK_BUILD_HOST=OFF for the Plasma-free build
@@ -48,7 +50,7 @@ cmake -S tests/consumer -B build-consumer -DCMAKE_PREFIX_PATH=/tmp/tick-tock && 
 - In the lab (workstation): push `tick-tock-shell` too, then for example
   `scripts/lab.sh run '../tick-tock-shell/scripts/in-container.sh arch-plasma-free tick-tock-input sh -c "cmake -S . -B build-lab/free -G Ninja -DBUILD_TESTING=ON -DTICKTOCK_BUILD_HOST=OFF && cmake --build build-lab/free && ctest --test-dir build-lab/free"'`
   (images: `arch-plasma-free`, `arch-plasma` for Plasma's current release, `ubuntu-plasma` for 6.6 LTS).
-- CI (`.github/workflows/ci.yml`): `plasma-free` (core and renderer with no Plasma installed), both on Arch Linux containers; `reuse.yml` runs REUSE lint. Every change runs both.
+- CI (`.github/workflows/ci.yml`): `plasma-free` (core and renderer with no Plasma installed) and `with-plasma` (the host layer), both on Arch Linux containers; `reuse.yml` runs REUSE lint. Every change runs both.
 
 ## Workstation standards
 

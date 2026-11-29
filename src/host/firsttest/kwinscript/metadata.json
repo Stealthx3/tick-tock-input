@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [ { "Name": "Tick-Tock contributors" } ],
+        "Description": "Milestone M1 prototype: Meta opens the Tick-Tock pie at the pointer",
+        "EnabledByDefault": false,
+        "Id": "tick-tock-first-test",
+        "License": "GPL-2.0-or-later",
+        "Name": "Tick-Tock first test",
+        "Version": "0.1"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

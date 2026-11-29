@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+[Desktop Entry]
+Type=Application
+Name=Tick-Tock first test
+Comment=Milestone M1 prototype: a pie of open windows on Meta
+Exec=tick-tock-first-test
+NoDisplay=true
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management
