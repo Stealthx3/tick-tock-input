@@ -19,6 +19,7 @@
 #include <input.h>
 
 #include <memory>
+#include <optional>
 
 class PieInputArea : public QQuickItem
 {
@@ -82,12 +83,17 @@ private:
     QString deviceOf(const QPointerEvent *event) const;
     QString buttonOf(const QString &device, Qt::MouseButton button) const;
     void notePointer(QPointF p);
+    /// Whether a pointer report at `p` is motion: false when the pointer is
+    /// where it last was (Qt Quick re-sends hover events at a still pointer
+    /// whenever the scene changes under it).
+    bool movedTo(QPointF p);
 
     QPointer<QObject> m_controller;
     QString m_matrixPath;
     QString m_lastError;
     std::unique_ptr<ticktock::input::InputRouter> m_router;
     bool m_pointerSeen = false;
+    std::optional<QPointF> m_lastPointer; ///< Where the last pointer report or summon was.
     QBasicTimer m_holdTimer; ///< Press and hold on a touch screen.
     QPointF m_touchStart;
     qreal m_pinch = 0; ///< Pinch steps not yet turned into a zoom notch.
