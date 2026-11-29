@@ -38,13 +38,25 @@ ecm_setup_version(PROJECT
     COMPATIBILITY SameMinorVersion
 )
 
-# Core layer: C++ standard library only, no Qt GUI and no Plasma.
+# Core layer: the C++ standard library, and Qt Core for reading the matrix
+# only; no Qt GUI and no Plasma (KDE foundations p. 10).
+find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core)
 add_subdirectory(src/core)
 
 # Renderer layer: a QML module on Qt 6 (KDE Frameworks join as they are needed).
 if(TICKTOCK_BUILD_RENDERER)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core Qml Quick)
     add_subdirectory(src/renderer)
+endif()
+
+# Host layer: the first test's app (milestone M1), on Plasma's libtaskmanager
+# and layer-shell-qt. Off in the Plasma-free CI job.
+if(TICKTOCK_BUILD_HOST)
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Gui Qml Quick DBus)
+    find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config) # LibTaskManager's config needs it too
+    find_package(LibTaskManager REQUIRED)
+    find_package(LayerShellQt REQUIRED)
+    add_subdirectory(src/host)
 endif()
 
 if(BUILD_TESTING)

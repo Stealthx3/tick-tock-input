@@ -1,8 +1,12 @@
 # SPDX-FileCopyrightText: Tick-Tock contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# Renderer layer: QML module org.ticktock.input. Depends on Qt and the core, never on Plasma.
+# Renderer layer: QML module org.ticktock.input. Depends on Qt and the core,
+# never on Plasma.
 ecm_add_qml_module(TickTockInputQml URI "org.ticktock.input" VERSION 0.1 GENERATE_PLUGIN_SOURCE)
-target_sources(TickTockInputQml PRIVATE moduleinfo.cpp moduleinfo.h)
+target_sources(TickTockInputQml PRIVATE
+    moduleinfo.cpp moduleinfo.h
+    pieinputarea.cpp pieinputarea.h
+)
 target_link_libraries(TickTockInputQml PRIVATE Qt6::Qml Qt6::Quick TickTock::InputCore)
 ecm_finalize_qml_module(TickTockInputQml DESTINATION ${KDE_INSTALL_QMLDIR})

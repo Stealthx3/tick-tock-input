@@ -1,28 +1,37 @@
 # Status
 
-## Milestone M0 (Groundwork): done, in review
+## Milestone M1 (first test): built, in review
 
-Pull request from branch `m0-groundwork`:
+Branch `m1-first-test`. Exit check, *a pie opens at the cursor on Meta and switches windows in the nested kwin_wayland session, with no KWin plugin*: **passed** in the lab, on Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04), as `tick-tock-input.e2e.first-test` in tick-tock-shell's integration build. The test opens two windows, moves the pointer to (500, 400) and taps Meta through KWin's fake-input protocol; the pie opens at exactly (500, 400); a loose flick toward one window's slice, far past the drawn pie, and a click activate that window.
 
-- CMake skeleton with the layer split (plan section 4): a core target (`src/core`, `TickTock::InputCore`, C++ standard library only), a renderer QML module (`src/renderer`, `org.ticktock.input` on Qt Quick, linking the core). All of it is a placeholder: the core only reports its version, and the QML module only exposes it as `ModuleInfo.coreVersion`.
-- One placeholder test (`tick-tock-input.core.version`).
-- An exported, versioned CMake package: `find_package(TickTockInput 0.1 REQUIRED)`; `tests/consumer` checks it after install.
-- CI: `plasma-free` jobs on Arch Linux containers, and a REUSE lint job.
-- Build and test commands in `CLAUDE.md`; workstation standards (lab, PII, phone alerts) set up.
+The pie engine's check-first question (the pointer position when Meta is pressed) is answered in tick-tock-pie-engine's `docs/status.md`: a KWin script reads `workspace.cursorPos` and passes it with Meta.
 
-Checked in the lab guest (2026-11-29): builds and passes its test on its own and inside the tick-tock-shell integration build, with no Plasma installed; the installed package is found by `tests/consumer`.
+What this project adds:
+
+- **Intents and the matrix as data** (`src/core/input.h`; `data/desktop-release1.json`; documented in `docs/matrix-data.md`, a shared interface owned here): the five desktop rows of release 1 (mouse, touchpad, keyboard only, pen, touch screen), each binding citing the matrix or marked as a guess.
+- **The router**: the first matching binding of the event's row gives the intent; unbound input is held while a pie is open (rule 1.11); a held summon's release belongs to the stroke; the active input switches the pie mode the moment it changes (rule 1.9), while keys such as Esc do not.
+- **`PieInputArea`** (QML module `org.ticktock.input`): mouse, touchpad, pen, touch (with press and hold), keys, Ctrl and the wheel, and pinches, turned into raw events and applied to a `PieController`.
+- **`tick-tock-first-test`** (host): Meta through a KWin script with the pointer position; a full-screen layer-shell overlay with exclusive keyboard; the open windows from libtaskmanager as a pie; activation of the chosen one. A prototype for M1 only: the window pie belongs to tick-tock-windows and Meta's home pie to tick-tock-home-search.
+- **Tests**: the rows as a table, mode switching, held summons, a matrix change made as a data edit; and the end-to-end exit check with a fake-input driver and test windows.
 
 ## Next
 
-M1 with the pie engine (Prompt 2): intents and the release 1 desktop rows of the matrix as data, switching mode when the active input changes.
+- Merge the M1 pull requests here and in tick-tock-pie-engine; tick-tock-shell moves the pins.
+- M3: the remaining work on the five rows (pen and touch screen on real hardware, the three-finger press, KWin's touchpad gestures).
 
 ## Open points
 
-- See the release 1 plan, section 10, for design points this component touches.
-- Placeholder names chosen at M0 by the integration session, not by a design document: CMake package `TickTockInput`, targets `TickTock::InputCore`, QML URI `org.ticktock.input`. To confirm or rename before other projects depend on them.
-- Toolchain minimums (CMake 3.24, Qt 6.8, KDE Frameworks 6.13) are the lowest that Debian 13 brings; whether release 1 needs lower or higher ones follows from the 6.6 LTS question (plan section 10).
-- Host code for KWin's gesture handlers will be a packaged KWin script (no compiled plugin); M0 has no host target yet.
+1. **Arrow keys**: Right and Down step clockwise, Left and Up counterclockwise (guess; the matrix says only "step around the ring").
+2. **Meta at the focused item** (keyboard row): opens at the pointer for now (placeholder).
+3. **Pen barrel button "cancels"**: read as back a level, then close (interpretation, as the case study notes).
+4. **Quick-select modifiers**: every Ctrl, Alt and Meta combination is offered to the open pie (which modifier carries what is a matrix open point).
+5. **Press and hold** on a touch screen: 500 ms and 12 px (placeholder; no document sets them). **Pinch**: 12% of pinch per zoom notch (placeholder, after the motion studies' 12% notch).
+6. **Mouse and touchpad** cannot be told apart by a Wayland client: Qt reports some pointers as touchpads (KWin's fake pointer among them). Both rows use node chains with the same bindings here, so the pie behaves the same, but per-device tuning (case study p. 31) will need another source, such as KWin's input device list.
+7. **Who owns Meta in a full Tick-Tock session** (see tick-tock-pie-engine, open point 9).
+8. **The first-test app's window order** is most recently used first (placeholder; the window pie's order belongs to tick-tock-windows).
+9. **Check first** items from the README (a global three-finger press; reassigning KWin's touchpad gestures) are not started; they need real hardware.
 
 ## Interface needs
 
-- None recorded yet.
+- The matrix data is now a shared interface (format version 1). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
+- From tick-tock-pie-engine: `PieController`'s invokable methods (`pointerMoved`, `pointerPressed`, `pointerReleased`, `step`, `select`, `back`, `zoomBy`, `quickSelect`) and its `mode` and `open` properties, used by name.

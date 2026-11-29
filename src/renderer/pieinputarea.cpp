@@ -1,0 +1,383 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include "pieinputarea.h"
+
+#include <QFile>
+#include <QLoggingCategory>
+#include <QKeySequence>
+#include <QNativeGestureEvent>
+#include <QPointingDevice>
+#include <QStandardPaths>
+
+#include <cmath>
+
+using namespace ticktock::input;
+
+// QT_LOGGING_RULES="org.ticktock.input.debug=true" logs every routed event.
+Q_LOGGING_CATEGORY(lcInput, "org.ticktock.input", QtWarningMsg)
+
+namespace
+{
+// PLACEHOLDER: how long a touch must stay put to count as press and hold, and
+// how far it may move. Plasma's touch long press is about half a second; the
+// design documents set no value.
+constexpr int holdMs = 500;
+constexpr qreal holdSlop = 12;
+
+QString defaultMatrixPath()
+{
+    if (const QByteArray env = qgetenv("TICKTOCK_INPUT_MATRIX"); !env.isEmpty()) {
+        return QString::fromLocal8Bit(env);
+    }
+    return QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("tick-tock/input/desktop-release1.json"));
+}
+} // namespace
+
+PieInputArea::PieInputArea(QQuickItem *parent)
+    : QQuickItem(parent)
+{
+    setAcceptedMouseButtons(Qt::AllButtons);
+    setAcceptHoverEvents(true);
+    setAcceptTouchEvents(true);
+    setFlag(ItemIsFocusScope);
+    setActiveFocusOnTab(true);
+    setFocus(true);
+}
+
+PieInputArea::~PieInputArea() = default;
+
+QObject *PieInputArea::controller() const
+{
+    return m_controller;
+}
+
+void PieInputArea::setController(QObject *controller)
+{
+    if (controller != m_controller) {
+        m_controller = controller;
+        Q_EMIT controllerChanged();
+    }
+}
+
+QString PieInputArea::matrixPath() const
+{
+    return m_matrixPath;
+}
+
+void PieInputArea::setMatrixPath(const QString &path)
+{
+    if (path != m_matrixPath) {
+        m_matrixPath = path;
+        m_router.reset();
+        loadMatrix();
+    }
+}
+
+QString PieInputArea::activeInput() const
+{
+    return m_router ? QString::fromStdString(m_router->activeInput()) : QString();
+}
+
+QString PieInputArea::lastError() const
+{
+    return m_lastError;
+}
+
+void PieInputArea::loadMatrix()
+{
+    const QString path = m_matrixPath.isEmpty() ? defaultMatrixPath() : m_matrixPath;
+    QFile f(path);
+    if (path.isEmpty() || !f.open(QIODevice::ReadOnly)) {
+        m_lastError = QStringLiteral("cannot read the input matrix %1").arg(path.isEmpty() ? QStringLiteral("(not installed)") : path);
+        qWarning("PieInputArea: %s", qPrintable(m_lastError));
+        Q_EMIT matrixChanged();
+        return;
+    }
+    MatrixReadResult r = readMatrix(f.readAll().toStdString());
+    if (!r.matrix) {
+        m_lastError = QString::fromStdString(r.errors.front());
+        qWarning("PieInputArea: %s: %s", qPrintable(path), qPrintable(m_lastError));
+    } else {
+        m_lastError.clear();
+        m_router = std::make_unique<InputRouter>(std::move(*r.matrix));
+    }
+    Q_EMIT matrixChanged();
+}
+
+bool PieInputArea::pieOpen() const
+{
+    return m_controller && m_controller->property("open").toBool();
+}
+
+void PieInputArea::route(const RawEvent &raw)
+{
+    if (!m_router) {
+        loadMatrix();
+        if (!m_router) {
+            return;
+        }
+    }
+    const std::string before = m_router->activeInput();
+    const std::vector<Intent> intents = m_router->handle(raw, pieOpen());
+    qCDebug(lcInput) << raw.device.c_str() << raw.event.c_str() << raw.control.c_str() << raw.x << raw.y << "->" << intents.size() << "intent(s)";
+    if (m_router->activeInput() != before) {
+        Q_EMIT activeInputChanged();
+    }
+    for (const Intent &i : intents) {
+        apply(i);
+    }
+}
+
+void PieInputArea::apply(const Intent &i)
+{
+    const int mode = i.mode == PieMode::ChildRing ? 1 : 0;
+    if (i.kind == IntentKind::SummonHome || i.kind == IntentKind::SummonContext) {
+        Q_EMIT summonRequested(i.kind == IntentKind::SummonHome ? QStringLiteral("home") : QStringLiteral("context"), i.x, i.y, i.held, mode);
+        return;
+    }
+    QObject *c = m_controller;
+    if (!c) {
+        return;
+    }
+    switch (i.kind) {
+    case IntentKind::Aim:
+        QMetaObject::invokeMethod(c, "pointerMoved", Q_ARG(qreal, i.x), Q_ARG(qreal, i.y));
+        break;
+    case IntentKind::Press:
+        QMetaObject::invokeMethod(c, "pointerPressed", Q_ARG(qreal, i.x), Q_ARG(qreal, i.y));
+        break;
+    case IntentKind::Release:
+        QMetaObject::invokeMethod(c, "pointerReleased", Q_ARG(qreal, i.x), Q_ARG(qreal, i.y));
+        break;
+    case IntentKind::Step:
+        QMetaObject::invokeMethod(c, "step", Q_ARG(int, i.delta));
+        break;
+    case IntentKind::Select:
+        QMetaObject::invokeMethod(c, "select");
+        break;
+    case IntentKind::Back:
+        QMetaObject::invokeMethod(c, "back");
+        break;
+    case IntentKind::Zoom:
+        QMetaObject::invokeMethod(c, "zoomBy", Q_ARG(int, i.delta));
+        break;
+    case IntentKind::QuickSelect: {
+        bool done = false;
+        QMetaObject::invokeMethod(c, "quickSelect", Q_RETURN_ARG(bool, done), Q_ARG(QString, QString::fromStdString(i.text)));
+        break;
+    }
+    case IntentKind::SetMode:
+        c->setProperty("mode", mode);
+        break;
+    case IntentKind::SummonHome:
+    case IntentKind::SummonContext:
+        break;
+    }
+}
+
+QString PieInputArea::deviceOf(const QPointerEvent *event) const
+{
+    const QPointingDevice *d = event->pointingDevice();
+    switch (d ? d->type() : QInputDevice::DeviceType::Mouse) {
+    case QInputDevice::DeviceType::TouchScreen:
+        return QStringLiteral("touch-screen");
+    case QInputDevice::DeviceType::TouchPad:
+        return QStringLiteral("touchpad");
+    case QInputDevice::DeviceType::Stylus:
+    case QInputDevice::DeviceType::Airbrush:
+    case QInputDevice::DeviceType::Puck:
+        return QStringLiteral("pen");
+    default:
+        // A Wayland client cannot tell a touchpad's pointer from a mouse's;
+        // both rows use node chains (docs/matrix-data.md).
+        return QStringLiteral("mouse");
+    }
+}
+
+QString PieInputArea::buttonOf(const QString &device, Qt::MouseButton button) const
+{
+    if (device == QLatin1String("pen")) {
+        return button == Qt::LeftButton ? QStringLiteral("tip") : QStringLiteral("barrel");
+    }
+    switch (button) {
+    case Qt::LeftButton:
+        return QStringLiteral("left");
+    case Qt::RightButton:
+        return QStringLiteral("right");
+    case Qt::MiddleButton:
+        return QStringLiteral("middle");
+    default:
+        return QStringLiteral("other");
+    }
+}
+
+void PieInputArea::notePointer(QPointF p)
+{
+    if (!m_pointerSeen) {
+        m_pointerSeen = true;
+        Q_EMIT pointerSeen(p.x(), p.y());
+    }
+}
+
+void PieInputArea::resetPointer()
+{
+    m_pointerSeen = false;
+}
+
+void PieInputArea::modifierTapped(const QString &key, qreal x, qreal y)
+{
+    route({"keyboard", "key-tap", key.toStdString(), x, y, 0});
+}
+
+void PieInputArea::mousePressEvent(QMouseEvent *e)
+{
+    const QString d = deviceOf(e);
+    notePointer(e->position());
+    route({d.toStdString(), "press", buttonOf(d, e->button()).toStdString(), e->position().x(), e->position().y(), 0});
+    e->accept();
+}
+
+void PieInputArea::mouseReleaseEvent(QMouseEvent *e)
+{
+    const QString d = deviceOf(e);
+    route({d.toStdString(), "release", buttonOf(d, e->button()).toStdString(), e->position().x(), e->position().y(), 0});
+    e->accept();
+}
+
+void PieInputArea::mouseMoveEvent(QMouseEvent *e)
+{
+    notePointer(e->position());
+    route({deviceOf(e).toStdString(), "move", "", e->position().x(), e->position().y(), 0});
+    e->accept();
+}
+
+void PieInputArea::hoverEnterEvent(QHoverEvent *e)
+{
+    notePointer(e->position());
+    route({deviceOf(e).toStdString(), "move", "", e->position().x(), e->position().y(), 0});
+    e->accept();
+}
+
+void PieInputArea::hoverMoveEvent(QHoverEvent *e)
+{
+    notePointer(e->position());
+    route({deviceOf(e).toStdString(), "move", "", e->position().x(), e->position().y(), 0});
+    e->accept();
+}
+
+void PieInputArea::touchEvent(QTouchEvent *e)
+{
+    if (e->points().isEmpty()) {
+        return;
+    }
+    const QPointF p = e->points().first().position();
+    switch (e->type()) {
+    case QEvent::TouchBegin:
+        m_touchStart = p;
+        m_holdTimer.start(holdMs, this);
+        notePointer(p);
+        route({"touch-screen", "press", "", p.x(), p.y(), 0});
+        break;
+    case QEvent::TouchUpdate:
+        if (m_holdTimer.isActive() && QLineF(p, m_touchStart).length() > holdSlop) {
+            m_holdTimer.stop();
+        }
+        route({"touch-screen", "move", "", p.x(), p.y(), 0});
+        break;
+    case QEvent::TouchEnd:
+    case QEvent::TouchCancel:
+        m_holdTimer.stop();
+        route({"touch-screen", "release", "", p.x(), p.y(), 0});
+        break;
+    default:
+        break;
+    }
+    e->accept();
+}
+
+void PieInputArea::timerEvent(QTimerEvent *e)
+{
+    if (e->timerId() == m_holdTimer.timerId()) {
+        m_holdTimer.stop();
+        route({"touch-screen", "hold", "", m_touchStart.x(), m_touchStart.y(), 0});
+        return;
+    }
+    QQuickItem::timerEvent(e);
+}
+
+void PieInputArea::keyPressEvent(QKeyEvent *e)
+{
+    if (e->isAutoRepeat() && e->key() != Qt::Key_Left && e->key() != Qt::Key_Right && e->key() != Qt::Key_Up && e->key() != Qt::Key_Down) {
+        e->accept();
+        return;
+    }
+    // Modifier presses alone are not combinations.
+    switch (e->key()) {
+    case Qt::Key_Control:
+    case Qt::Key_Shift:
+    case Qt::Key_Alt:
+    case Qt::Key_Meta:
+    case Qt::Key_Super_L:
+    case Qt::Key_Super_R:
+        e->accept();
+        return;
+    default:
+        break;
+    }
+    const QString control = QKeySequence(e->keyCombination()).toString(QKeySequence::PortableText);
+    route({"keyboard", "key", control.toStdString(), 0, 0, 0});
+    e->accept(); // Held by the pie (rule 1.11).
+}
+
+void PieInputArea::keyReleaseEvent(QKeyEvent *e)
+{
+    e->accept();
+}
+
+void PieInputArea::wheelEvent(QWheelEvent *e)
+{
+    const qreal notches = e->angleDelta().y() / 120.0;
+    if (e->modifiers() & Qt::ControlModifier) {
+        route({deviceOf(e).toStdString(), "scroll", "Ctrl", e->position().x(), e->position().y(), notches});
+    } else {
+        route({deviceOf(e).toStdString(), "scroll", "", e->position().x(), e->position().y(), notches});
+    }
+    e->accept();
+}
+
+bool PieInputArea::event(QEvent *e)
+{
+    if (lcInput().isDebugEnabled() && e->isPointerEvent()) {
+        const auto *pe = static_cast<QPointerEvent *>(e);
+        qCDebug(lcInput) << "event" << e->type() << (pe->pointingDevice() ? pe->pointingDevice()->name() : QString());
+    }
+    if (e->type() == QEvent::NativeGesture) {
+        auto *g = static_cast<QNativeGestureEvent *>(e);
+        if (g->gestureType() == Qt::ZoomNativeGesture) {
+            // PLACEHOLDER: a pinch of 12% counts as one zoom notch (the
+            // motion studies' notch is 12%).
+            m_pinch += g->value();
+            while (std::abs(m_pinch) >= 0.12) {
+                const qreal step = m_pinch > 0 ? 1 : -1;
+                m_pinch -= step * 0.12;
+                route({"touchpad", "pinch", "", g->position().x(), g->position().y(), step});
+            }
+        } else if (g->gestureType() == Qt::EndNativeGesture) {
+            m_pinch = 0;
+        }
+        e->accept();
+        return true;
+    }
+    return QQuickItem::event(e);
+}
+
+void PieInputArea::itemChange(ItemChange change, const ItemChangeData &value)
+{
+    if (change == ItemVisibleHasChanged && value.boolValue) {
+        m_pointerSeen = false; // learn the pointer again each time the pie surface appears
+    }
+    QQuickItem::itemChange(change, value);
+}
+
+#include "moc_pieinputarea.cpp"

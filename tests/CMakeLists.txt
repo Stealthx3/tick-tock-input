@@ -6,3 +6,48 @@ add_executable(input_core_version_test core_version_test.cpp)
 target_link_libraries(input_core_version_test PRIVATE TickTock::InputCore)
 target_compile_definitions(input_core_version_test PRIVATE EXPECTED_VERSION="${PROJECT_VERSION}")
 add_test(NAME tick-tock-input.core.version COMMAND input_core_version_test)
+
+find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
+include(ECMAddTests)
+ecm_add_test(router_test.cpp
+    TEST_NAME tick-tock-input.core.router
+    LINK_LIBRARIES TickTock::InputCore Qt6::Test)
+target_compile_definitions(tick-tock-input.core.router PRIVATE MATRIX_FILE="${PROJECT_SOURCE_DIR}/data/desktop-release1.json")
+
+# Milestone M1's exit check, end to end (tests/e2e/test-first-test.sh). Needs
+# the host layer, KWin, and the engine's QML module in the same build (the
+# tick-tock-shell integration build) or at TICKTOCK_PIEENGINE_QML_DIR.
+set(TICKTOCK_PIEENGINE_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.pieengine QML module, for the end-to-end test")
+find_program(KWIN_WAYLAND_EXECUTABLE kwin_wayland)
+if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND (TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGINE_QML_DIR))
+    enable_language(C)
+    find_package(PlasmaWaylandProtocols REQUIRED)
+    find_package(Wayland REQUIRED COMPONENTS Client)
+    find_package(WaylandScanner REQUIRED)
+
+    set(_fake_sources e2e/fakeinput.c)
+    ecm_add_wayland_client_protocol(_fake_sources
+        PROTOCOL ${PLASMA_WAYLAND_PROTOCOLS_DIR}/fake-input.xml
+        BASENAME fake-input)
+    add_executable(ticktock-fake-input ${_fake_sources})
+    set_target_properties(ticktock-fake-input PROPERTIES AUTOMOC OFF LINKER_LANGUAGE C)
+    target_link_libraries(ticktock-fake-input PRIVATE Wayland::Client m)
+
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Gui)
+    add_executable(ticktock-test-window e2e/testwindow.cpp)
+    target_link_libraries(ticktock-test-window PRIVATE Qt6::Gui)
+
+    set(_qml_path "${CMAKE_BINARY_DIR}/bin")
+    if(TICKTOCK_PIEENGINE_QML_DIR)
+        set(_qml_path "${_qml_path}:${TICKTOCK_PIEENGINE_QML_DIR}")
+    endif()
+    add_test(NAME tick-tock-input.e2e.first-test
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/test-first-test.sh"
+            $<TARGET_FILE:tick-tock-first-test> "${_qml_path}"
+            "${PROJECT_SOURCE_DIR}/data/desktop-release1.json"
+            $<TARGET_FILE:ticktock-fake-input> $<TARGET_FILE:ticktock-test-window>
+            "${PROJECT_SOURCE_DIR}/src/host/firsttest/kwinscript")
+    set_tests_properties(tick-tock-input.e2e.first-test PROPERTIES LABELS e2e TIMEOUT 180)
+else()
+    message(STATUS "tick-tock-input: the end-to-end test needs the host layer, kwin_wayland and the org.ticktock.pieengine QML module; skipped")
+endif()
