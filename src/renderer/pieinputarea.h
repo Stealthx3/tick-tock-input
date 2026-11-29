@@ -5,7 +5,10 @@
 // event over the pie's surface, turns it into a RawEvent for the matrix row of
 // the device it came from, and applies the resulting intents to a pie
 // controller (org.ticktock.pieengine's PieController, used through its
-// QObject interface so this module needs no link to the engine).
+// QObject interface so this module needs no link to the engine), or to
+// tick-tock-controls' ControlHost, which takes the same calls and passes them
+// to the pie or to the control open in its place. Turn, twist and jump reach
+// only a controller that has them.
 // While a pie is open it accepts everything, so no other application
 // receives the input (rule 1.11).
 
@@ -77,6 +80,8 @@ protected:
 private:
     void loadMatrix();
     bool pieOpen() const;
+    bool controlActive() const;
+    bool controllerHas(const char *signature) const;
     void route(const ticktock::input::RawEvent &raw);
     void apply(const ticktock::input::Intent &intent);
     QString deviceOf(const QPointerEvent *event) const;
@@ -91,4 +96,9 @@ private:
     QBasicTimer m_holdTimer; ///< Press and hold on a touch screen.
     QPointF m_touchStart;
     qreal m_pinch = 0; ///< Pinch steps not yet turned into a zoom notch.
+    // Two fingers on a touch screen: a twist and a pinch.
+    bool m_multiTouch = false; ///< Two fingers came down: the single-finger stroke is over.
+    qreal m_touchAngle = 0;
+    qreal m_touchDistance = 0;
+    qreal m_touchPinch = 0;
 };

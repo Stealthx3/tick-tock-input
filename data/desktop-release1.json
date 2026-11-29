@@ -1,6 +1,6 @@
 {
   "format": "org.ticktock.input-matrix",
-  "version": 1,
+  "version": 2,
   "device": "desktop",
   "release": 1,
   "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), desktop rows in release 1 (plan section 2); artbook rules 1.2, 1.4, 1.11, 1.12, 1.15",
@@ -18,7 +18,8 @@
         { "event": "release", "control": "right", "when": "open", "intent": "back", "note": "Esc or right-click goes back a level, then closes (rule 1.12)" },
         { "event": "press", "control": "left", "when": "open", "intent": "press", "activates": true },
         { "event": "release", "control": "left", "when": "open", "intent": "release", "note": "Release, or click; click a parent node" },
-        { "event": "scroll", "control": "Ctrl", "when": "open", "intent": "zoom", "note": "Ctrl and the scroll wheel (rule 1.15)" }
+        { "event": "scroll", "control": "Ctrl", "when": "open", "intent": "zoom", "note": "Ctrl and the scroll wheel (rule 1.15)" },
+        { "event": "scroll", "when": "control", "intent": "turn", "note": "The scroll wheel turns an open control, one tick per notch (rule 2.9; plate p. 38)" }
       ]
     },
     {
@@ -34,7 +35,9 @@
         { "event": "release", "control": "right", "when": "open", "intent": "back", "note": "Esc or a two-finger tap" },
         { "event": "press", "control": "left", "when": "open", "intent": "press", "activates": true },
         { "event": "release", "control": "left", "when": "open", "intent": "release", "note": "Release, or tap; tap a parent node" },
-        { "event": "pinch", "when": "open", "intent": "zoom", "note": "A pinch (rule 1.15)" }
+        { "event": "pinch", "when": "open", "intent": "zoom", "note": "A pinch (rule 1.15)" },
+        { "event": "rotate", "when": "control", "intent": "twist", "note": "Two fingers twist an open control, anywhere on the pie (rule 2.9; plate p. 38)" },
+        { "event": "scroll", "when": "control", "intent": "turn", "note": "Two-finger scroll turns an open control as the wheel does (interpretation: the plates name the wheel, one finger and a twist)" }
       ]
     },
     {
@@ -45,6 +48,10 @@
         { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta at the focused item. PLACEHOLDER: at the pointer until the focus position is known" },
         { "event": "key", "control": "Menu", "when": "closed", "intent": "summon-context", "activates": true, "note": "Menu key at the focus or caret" },
         { "event": "key", "control": "Shift+F10", "when": "closed", "intent": "summon-context", "activates": true, "note": "Shift+F10 at the focus or caret" },
+        { "event": "key", "control": "Up", "when": "control", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: on an open control, Up raises the value (arrow keys step, plate p. 38)" },
+        { "event": "key", "control": "Down", "when": "control", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: on an open control, Down lowers the value" },
+        { "event": "key", "control": "PgUp", "when": "control", "intent": "jump", "delta": 1, "activates": true, "note": "Page Up jumps (plate p. 38); GUESS: up raises" },
+        { "event": "key", "control": "PgDown", "when": "control", "intent": "jump", "delta": -1, "activates": true, "note": "Page Down jumps (plate p. 38)" },
         { "event": "key", "control": "Right", "when": "open", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: Right and Down step clockwise" },
         { "event": "key", "control": "Down", "when": "open", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: Right and Down step clockwise" },
         { "event": "key", "control": "Left", "when": "open", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: Left and Up step counterclockwise" },
@@ -87,7 +94,8 @@
         { "event": "press", "when": "open", "intent": "press", "activates": true },
         { "event": "move", "when": "open", "intent": "aim", "activates": true, "note": "Drag toward a slice" },
         { "event": "release", "when": "open", "intent": "release", "note": "Lift; tap a parent node; a tap on the hub goes home" },
-        { "event": "pinch", "when": "open", "intent": "zoom", "note": "A pinch (rule 1.15)" }
+        { "event": "pinch", "when": "open", "intent": "zoom", "note": "A pinch (rule 1.15)" },
+        { "event": "rotate", "when": "control", "intent": "twist", "note": "Two fingers twist an open control, anywhere on the pie (rule 2.9; plate p. 38)" }
       ]
     }
   ]

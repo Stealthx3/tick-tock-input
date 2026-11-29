@@ -35,7 +35,7 @@ QString kinds(const std::vector<Intent> &intents)
 {
     QStringList s;
     for (const Intent &i : intents) {
-        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "SetMode"};
+        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode"};
         s << QString::fromLatin1(names[int(i.kind)]);
     }
     return s.join(QLatin1Char(','));
@@ -147,6 +147,40 @@ private Q_SLOTS:
     }
 
     // README "Done when": a change to the matrix is an edit to data, not code.
+    void controlsTurn()
+    {
+        // While a control is open in the pie's place, the wheel, a two-finger
+        // scroll or twist and the keys turn it (rule 2.9; plate p. 38).
+        InputRouter r(desktop());
+        auto one = [&](const RawEvent &e, bool control) {
+            const std::vector<Intent> out = r.handle(e, true, control);
+            Intent none{};
+            none.kind = IntentKind::SetMode;
+            return out.empty() ? none : out.back();
+        };
+        Intent i = one(ev("mouse", "scroll", "", 10, 10, 2), true);
+        QCOMPARE(int(i.kind), int(IntentKind::Turn));
+        QCOMPARE(i.amount, 2.0);
+        QCOMPARE(int(one(ev("mouse", "scroll", "Ctrl", 10, 10, 1), true).kind), int(IntentKind::Zoom)); // Ctrl still zooms
+        QVERIFY(r.handle(ev("mouse", "scroll", "", 10, 10, 1), true, false).empty()); // over a pie: held, nothing
+        i = one(ev("touchpad", "rotate", "", 10, 10, -15), true);
+        QCOMPARE(int(i.kind), int(IntentKind::Twist));
+        QCOMPARE(i.amount, -15.0);
+        QCOMPARE(int(one(ev("touchpad", "scroll", "", 10, 10, 0.5), true).kind), int(IntentKind::Turn));
+        QCOMPARE(int(one(ev("touch-screen", "rotate", "", 10, 10, 30), true).kind), int(IntentKind::Twist));
+        i = one(ev("keyboard", "key", "Up"), true);
+        QCOMPARE(int(i.kind), int(IntentKind::Step));
+        QCOMPARE(i.delta, 1);
+        QCOMPARE(one(ev("keyboard", "key", "Up"), false).delta, -1); // on a pie, Up steps counterclockwise
+        QCOMPARE(one(ev("keyboard", "key", "Down"), true).delta, -1);
+        QCOMPARE(one(ev("keyboard", "key", "Right"), true).delta, 1);
+        i = one(ev("keyboard", "key", "PgDown"), true);
+        QCOMPARE(int(i.kind), int(IntentKind::Jump));
+        QCOMPARE(i.delta, -1);
+        QCOMPARE(int(one(ev("keyboard", "key", "Esc"), true).kind), int(IntentKind::Back));
+        QVERIFY(r.handle(ev("keyboard", "key", "PgUp"), true, false).empty() || r.handle(ev("keyboard", "key", "PgUp"), true, false).back().kind != IntentKind::Jump);
+    }
+
     void changingTheMatrixIsADataEdit()
     {
         QFile f(QStringLiteral(MATRIX_FILE));
@@ -170,7 +204,7 @@ private Q_SLOTS:
     void rejectsBadDocuments()
     {
         QVERIFY(!readMatrix("{").matrix);
-        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":2,"rows":[]})").matrix);
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[]})").matrix);
         const auto r = readMatrix(
             R"({"format":"org.ticktock.input-matrix","version":1,"rows":[{"input":"mouse","mode":"node-chain","bindings":[{"event":"wave","intent":"aim"}]}]})");
         QVERIFY(!r.matrix);
