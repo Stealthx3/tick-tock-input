@@ -10,6 +10,9 @@
 //   down B | up B   button B: left, right, or a number (evdev BTN_*)
 //   click B         down and up
 //   key K           press and release evdev key K (125 = left Meta)
+//   scroll V        vertical scroll by V (negative scrolls up, as Wayland's axis)
+//   touch-down ID X Y | touch-move ID X Y | touch-up ID | touch-frame
+//                   touch points on the touch screen; end each change with touch-frame
 //   sleep MS
 
 #include "wayland-fake-input-client-protocol.h"
@@ -103,6 +106,27 @@ int main(int argc, char **argv)
             pause_ms(30);
             org_kde_kwin_fake_input_keyboard_key(fake, key, WL_KEYBOARD_KEY_STATE_RELEASED);
             i += 1;
+        } else if (strcmp(cmd, "scroll") == 0 && i + 1 < argc) {
+            org_kde_kwin_fake_input_axis(fake, WL_POINTER_AXIS_VERTICAL_SCROLL, wl_fixed_from_double(atof(argv[i + 1])));
+            i += 1;
+        } else if ((strcmp(cmd, "touch-down") == 0 || strcmp(cmd, "touch-move") == 0) && i + 3 < argc) {
+            if (fakeVersion < 2) {
+                fprintf(stderr, "ticktock-fake-input: touch needs fake-input version 2\n");
+                return 1;
+            }
+            const uint32_t id = (uint32_t)strtoul(argv[i + 1], NULL, 0);
+            const wl_fixed_t x = wl_fixed_from_double(atof(argv[i + 2])), y = wl_fixed_from_double(atof(argv[i + 3]));
+            if (strcmp(cmd, "touch-down") == 0) {
+                org_kde_kwin_fake_input_touch_down(fake, id, x, y);
+            } else {
+                org_kde_kwin_fake_input_touch_motion(fake, id, x, y);
+            }
+            i += 3;
+        } else if (strcmp(cmd, "touch-up") == 0 && i + 1 < argc) {
+            org_kde_kwin_fake_input_touch_up(fake, (uint32_t)strtoul(argv[i + 1], NULL, 0));
+            i += 1;
+        } else if (strcmp(cmd, "touch-frame") == 0) {
+            org_kde_kwin_fake_input_touch_frame(fake);
         } else if (strcmp(cmd, "sleep") == 0 && i + 1 < argc) {
             wl_display_roundtrip(display);
             pause_ms(atol(argv[i + 1]));
