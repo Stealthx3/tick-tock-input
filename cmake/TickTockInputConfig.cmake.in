@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+include("${CMAKE_CURRENT_LIST_DIR}/TickTockInputTargets.cmake")
+
+# The renderer installs as a QML module; import it by this URI.
+set(TickTockInput_QML_URI "org.ticktock.input")
+set(TickTockInput_HAS_RENDERER @TICKTOCK_BUILD_RENDERER@)
+set(TickTockInput_HAS_HOST OFF)
+
+check_required_components(TickTockInput)
