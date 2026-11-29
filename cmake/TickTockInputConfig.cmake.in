@@ -4,6 +4,9 @@
 @PACKAGE_INIT@
 
 include(CMakeFindDependencyMacro)
+# The core is a static library that uses Qt Core privately.
+find_dependency(Qt6Core @QT_MIN_VERSION@)
+set(TickTockInput_MATRIX_DIR "${PACKAGE_PREFIX_DIR}/@KDE_INSTALL_DATADIR@/tick-tock/input")
 
 include("${CMAKE_CURRENT_LIST_DIR}/TickTockInputTargets.cmake")
 

@@ -1,0 +1,207 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include "input.h"
+
+#include <QJsonArray>
+#include <algorithm>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+namespace ticktock::input
+{
+
+namespace
+{
+Intent make(IntentKind kind, double x = 0, double y = 0)
+{
+    Intent i{};
+    i.kind = kind;
+    i.x = x;
+    i.y = y;
+    return i;
+}
+
+std::string str(const QJsonValue &v)
+{
+    return v.toString().toStdString();
+}
+
+bool controlMatches(const std::string &pattern, const std::string &control)
+{
+    if (pattern.empty()) {
+        return true;
+    }
+    if (pattern.size() >= 2 && pattern.compare(pattern.size() - 2, 2, "+*") == 0) {
+        const std::string prefix = pattern.substr(0, pattern.size() - 1); // "Ctrl+"
+        return control.size() > prefix.size() && control.compare(0, prefix.size(), prefix) == 0;
+    }
+    return pattern == control;
+}
+} // namespace
+
+const MatrixRow *Matrix::row(const std::string &input) const
+{
+    for (const MatrixRow &r : rows) {
+        if (r.input == input) {
+            return &r;
+        }
+    }
+    return nullptr;
+}
+
+MatrixReadResult readMatrix(const std::string &json)
+{
+    MatrixReadResult r;
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(json), &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+        r.errors.push_back("not valid JSON: " + err.errorString().toStdString());
+        return r;
+    }
+    const QJsonObject top = doc.object();
+    if (top.value(QStringLiteral("format")).toString() != QLatin1String(MatrixFormatName)) {
+        r.errors.push_back(std::string("not a matrix document: \"format\" must be \"") + MatrixFormatName + "\"");
+        return r;
+    }
+    const int version = top.value(QStringLiteral("version")).toInt(0);
+    if (version < 1 || version > MatrixFormatVersion) {
+        r.errors.push_back("unsupported matrix version " + std::to_string(version));
+        return r;
+    }
+    static const std::vector<std::string> intents = {"summon-home", "summon-context", "aim",  "press",        "release", "step",
+                                                     "select",      "back",           "zoom", "quick-select", "ignore"};
+    static const std::vector<std::string> events = {"move", "press", "release", "key", "key-tap", "scroll", "pinch", "hold"};
+    Matrix m;
+    m.release = top.value(QStringLiteral("release")).toInt();
+    m.device = str(top.value(QStringLiteral("device")));
+    for (const QJsonValue &rv : top.value(QStringLiteral("rows")).toArray()) {
+        const QJsonObject ro = rv.toObject();
+        MatrixRow row;
+        row.device = m.device;
+        row.input = str(ro.value(QStringLiteral("input")));
+        const std::string mode = str(ro.value(QStringLiteral("mode")));
+        if (mode != "node-chain" && mode != "child-ring") {
+            r.errors.push_back(row.input + ": \"mode\" must be node-chain or child-ring");
+            continue;
+        }
+        row.mode = mode == "child-ring" ? PieMode::ChildRing : PieMode::NodeChain;
+        row.modeIsGuess = ro.value(QStringLiteral("modeIsGuess")).toBool(false);
+        row.source = str(ro.value(QStringLiteral("source")));
+        for (const QJsonValue &bv : ro.value(QStringLiteral("bindings")).toArray()) {
+            const QJsonObject bo = bv.toObject();
+            Binding b;
+            b.event = str(bo.value(QStringLiteral("event")));
+            b.control = str(bo.value(QStringLiteral("control")));
+            b.intent = str(bo.value(QStringLiteral("intent")));
+            b.delta = bo.value(QStringLiteral("delta")).toInt(0);
+            b.activates = bo.value(QStringLiteral("activates")).toBool(false);
+            b.note = str(bo.value(QStringLiteral("note")));
+            const std::string when = str(bo.value(QStringLiteral("when")));
+            b.when = when == "open" ? When::Open : when == "closed" ? When::Closed : When::Any;
+            if (std::find(events.begin(), events.end(), b.event) == events.end()) {
+                r.errors.push_back(row.input + ": unknown event \"" + b.event + "\"");
+            }
+            if (std::find(intents.begin(), intents.end(), b.intent) == intents.end()) {
+                r.errors.push_back(row.input + ": unknown intent \"" + b.intent + "\"");
+            }
+            row.bindings.push_back(b);
+        }
+        if (row.input.empty()) {
+            r.errors.push_back("a row has no \"input\"");
+        }
+        m.rows.push_back(row);
+    }
+    if (m.rows.empty()) {
+        r.errors.push_back("the matrix has no rows");
+    }
+    if (r.errors.empty()) {
+        r.matrix = std::move(m);
+    }
+    return r;
+}
+
+InputRouter::InputRouter(Matrix matrix, std::string initialInput)
+    : m_matrix(std::move(matrix))
+    , m_active(std::move(initialInput))
+{
+}
+
+PieMode InputRouter::activeMode() const
+{
+    const MatrixRow *row = m_matrix.row(m_active);
+    return row ? row->mode : PieMode::NodeChain;
+}
+
+std::vector<Intent> InputRouter::handle(const RawEvent &e, bool pieOpen)
+{
+    std::vector<Intent> out;
+    const MatrixRow *row = m_matrix.row(e.device);
+    if (!row) {
+        return out;
+    }
+
+    // The release of a press that summoned the pie belongs to the engine's
+    // stroke (one-stroke choice, or "released in the hub: stays open").
+    const std::string key = e.device + ":" + e.control;
+    if (e.event == "release" && !m_heldSummon.empty() && key == m_heldSummon) {
+        m_heldSummon.clear();
+        if (pieOpen) {
+            out.push_back(make(IntentKind::Release, e.x, e.y));
+        }
+        return out;
+    }
+
+    for (const Binding &b : row->bindings) {
+        if (b.event != e.event || !controlMatches(b.control, e.control)) {
+            continue;
+        }
+        if ((b.when == When::Open && !pieOpen) || (b.when == When::Closed && pieOpen)) {
+            continue;
+        }
+        if (b.activates && e.device != m_active) {
+            m_active = e.device;
+            Intent mode = make(IntentKind::SetMode);
+            mode.mode = row->mode;
+            out.push_back(mode);
+        }
+        Intent i = make(IntentKind::Aim, e.x, e.y);
+        if (b.intent == "ignore") {
+            return out;
+        } else if (b.intent == "summon-home" || b.intent == "summon-context") {
+            i.kind = b.intent == "summon-home" ? IntentKind::SummonHome : IntentKind::SummonContext;
+            i.mode = activeMode();
+            i.held = e.event == "press" || e.event == "hold";
+            if (i.held) {
+                m_heldSummon = key;
+            }
+        } else if (b.intent == "aim") {
+            i.kind = IntentKind::Aim;
+        } else if (b.intent == "press") {
+            i.kind = IntentKind::Press;
+        } else if (b.intent == "release") {
+            i.kind = IntentKind::Release;
+        } else if (b.intent == "step") {
+            i.kind = IntentKind::Step;
+            i.delta = b.delta != 0 ? b.delta : 1;
+        } else if (b.intent == "select") {
+            i.kind = IntentKind::Select;
+        } else if (b.intent == "back") {
+            i.kind = IntentKind::Back;
+        } else if (b.intent == "zoom") {
+            i.kind = IntentKind::Zoom;
+            i.delta = b.delta != 0 ? b.delta : (e.amount > 0 ? 1 : e.amount < 0 ? -1 : 0);
+            if (i.delta == 0) {
+                return out;
+            }
+        } else if (b.intent == "quick-select") {
+            i.kind = IntentKind::QuickSelect;
+            i.text = e.control;
+        }
+        out.push_back(i);
+        return out; // The first matching binding wins.
+    }
+    return out; // Unbound input is ignored while a pie is open (rule 1.11).
+}
+
+} // namespace ticktock::input

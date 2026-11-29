@@ -1,0 +1,94 @@
+{
+  "format": "org.ticktock.input-matrix",
+  "version": 1,
+  "device": "desktop",
+  "release": 1,
+  "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), desktop rows in release 1 (plan section 2); artbook rules 1.2, 1.4, 1.11, 1.12, 1.15",
+  "rows": [
+    {
+      "input": "mouse",
+      "mode": "node-chain",
+      "source": "Desktop · Mouse",
+      "bindings": [
+        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta at the pointer" },
+        { "event": "move", "when": "open", "intent": "aim", "activates": true, "note": "Pointer direction from the hub" },
+        { "event": "move", "when": "closed", "intent": "ignore", "activates": true },
+        { "event": "press", "control": "right", "when": "closed", "intent": "summon-context", "activates": true, "note": "Right-click" },
+        { "event": "press", "control": "right", "when": "open", "intent": "ignore", "activates": true },
+        { "event": "release", "control": "right", "when": "open", "intent": "back", "note": "Esc or right-click goes back a level, then closes (rule 1.12)" },
+        { "event": "press", "control": "left", "when": "open", "intent": "press", "activates": true },
+        { "event": "release", "control": "left", "when": "open", "intent": "release", "note": "Release, or click; click a parent node" },
+        { "event": "scroll", "control": "Ctrl", "when": "open", "intent": "zoom", "note": "Ctrl and the scroll wheel (rule 1.15)" }
+      ]
+    },
+    {
+      "input": "touchpad",
+      "mode": "node-chain",
+      "source": "Desktop · Touchpad",
+      "bindings": [
+        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta" },
+        { "event": "move", "when": "open", "intent": "aim", "activates": true, "note": "Pointer direction" },
+        { "event": "move", "when": "closed", "intent": "ignore", "activates": true },
+        { "event": "press", "control": "right", "when": "closed", "intent": "summon-context", "activates": true, "note": "Two-finger tap (libinput reports it as the right button)" },
+        { "event": "press", "control": "right", "when": "open", "intent": "ignore", "activates": true },
+        { "event": "release", "control": "right", "when": "open", "intent": "back", "note": "Esc or a two-finger tap" },
+        { "event": "press", "control": "left", "when": "open", "intent": "press", "activates": true },
+        { "event": "release", "control": "left", "when": "open", "intent": "release", "note": "Release, or tap; tap a parent node" },
+        { "event": "pinch", "when": "open", "intent": "zoom", "note": "A pinch (rule 1.15)" }
+      ]
+    },
+    {
+      "input": "keyboard",
+      "mode": "child-ring",
+      "source": "Desktop · Keyboard only",
+      "bindings": [
+        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta at the focused item. PLACEHOLDER: at the pointer until the focus position is known" },
+        { "event": "key", "control": "Menu", "when": "closed", "intent": "summon-context", "activates": true, "note": "Menu key at the focus or caret" },
+        { "event": "key", "control": "Shift+F10", "when": "closed", "intent": "summon-context", "activates": true, "note": "Shift+F10 at the focus or caret" },
+        { "event": "key", "control": "Right", "when": "open", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: Right and Down step clockwise" },
+        { "event": "key", "control": "Down", "when": "open", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: Right and Down step clockwise" },
+        { "event": "key", "control": "Left", "when": "open", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: Left and Up step counterclockwise" },
+        { "event": "key", "control": "Up", "when": "open", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: Left and Up step counterclockwise" },
+        { "event": "key", "control": "Return", "when": "open", "intent": "select", "note": "Enter" },
+        { "event": "key", "control": "Enter", "when": "open", "intent": "select", "note": "Enter (keypad)" },
+        { "event": "key", "control": "Esc", "when": "open", "intent": "back", "note": "Esc goes back a level, then closes" },
+        { "event": "key", "control": "Ctrl++", "when": "open", "intent": "zoom", "delta": 1, "note": "Ctrl with plus (rule 1.15)" },
+        { "event": "key", "control": "Ctrl+=", "when": "open", "intent": "zoom", "delta": 1, "note": "Ctrl with plus, unshifted (interpretation)" },
+        { "event": "key", "control": "Ctrl+-", "when": "open", "intent": "zoom", "delta": -1, "note": "Ctrl with minus (rule 1.15)" },
+        { "event": "key", "control": "Ctrl+*", "when": "open", "intent": "quick-select", "note": "Ctrl, Alt or Meta quick-select (which modifier carries what is an open point)" },
+        { "event": "key", "control": "Alt+*", "when": "open", "intent": "quick-select" },
+        { "event": "key", "control": "Meta+*", "when": "open", "intent": "quick-select" },
+        { "event": "key", "when": "open", "intent": "ignore", "note": "Anything else is held by the pie (rule 1.11); typing to search comes with the search overlay" }
+      ]
+    },
+    {
+      "input": "pen",
+      "mode": "node-chain",
+      "source": "Desktop · Pen",
+      "bindings": [
+        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap the clock, or Meta" },
+        { "event": "move", "when": "open", "intent": "aim", "activates": true, "note": "Pen direction" },
+        { "event": "move", "when": "closed", "intent": "ignore", "activates": true },
+        { "event": "press", "control": "barrel", "when": "closed", "intent": "summon-context", "activates": true, "note": "Barrel button" },
+        { "event": "press", "control": "barrel", "when": "open", "intent": "back", "activates": true, "note": "The barrel button cancels (interpretation: back a level, then close, as rule 1.12)" },
+        { "event": "press", "control": "tip", "when": "open", "intent": "press", "activates": true },
+        { "event": "release", "control": "tip", "when": "open", "intent": "release", "note": "Lift; tap a parent node" }
+      ]
+    },
+    {
+      "input": "touch-screen",
+      "mode": "node-chain",
+      "modeIsGuess": true,
+      "source": "Desktop · Touch screen (node chain is a guess, as on tablets)",
+      "bindings": [
+        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Meta from a keyboard while touching; tapping the clock comes with the Timepiece" },
+        { "event": "hold", "when": "closed", "intent": "summon-context", "activates": true, "note": "Press and hold" },
+        { "event": "hold", "when": "open", "intent": "back", "activates": true, "note": "Press and hold cancels (back a level, then close, rule 1.12)" },
+        { "event": "press", "when": "open", "intent": "press", "activates": true },
+        { "event": "move", "when": "open", "intent": "aim", "activates": true, "note": "Drag toward a slice" },
+        { "event": "release", "when": "open", "intent": "release", "note": "Lift; tap a parent node; a tap on the hub goes home" },
+        { "event": "pinch", "when": "open", "intent": "zoom", "note": "A pinch (rule 1.15)" }
+      ]
+    }
+  ]
+}
