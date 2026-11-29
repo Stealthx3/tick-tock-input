@@ -24,11 +24,11 @@ enum class PieMode { NodeChain, ChildRing };
 /// follow docs/matrix-data.md.
 struct RawEvent {
     std::string device;
-    std::string event; ///< "move", "press", "release", "key", "key-tap", "scroll", "pinch", "hold"
+    std::string event; ///< "move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold"
     std::string control; ///< Button, key combination or gesture: "left", "right", "barrel", "Meta", "Ctrl+X", ...
     double x = 0; ///< Pointer position on the pie's screen, for pointer events.
     double y = 0;
-    double amount = 0; ///< Scroll notches or pinch steps (positive grows).
+    double amount = 0; ///< Scroll notches or pinch steps (positive grows); for "rotate", degrees clockwise.
 };
 
 enum class IntentKind {
@@ -42,6 +42,9 @@ enum class IntentKind {
     Back, ///< One level out, then close (rule 1.12).
     Zoom, ///< Grow (+) or shrink (-) by `delta` notches (rule 1.15).
     QuickSelect, ///< A Ctrl, Alt or Meta combination (`text`).
+    Turn, ///< Turn the open control by `amount` scroll notches, clockwise positive (rule 2.9).
+    Twist, ///< Turn the open control by `amount` degrees, clockwise positive (two-finger twist, rule 2.9).
+    Jump, ///< A large step of the open control, `delta` +1 or -1 (Page Up and Page Down, plate p. 38).
     SetMode, ///< The active input changed (`mode`).
 };
 
@@ -50,20 +53,22 @@ struct Intent {
     double x = 0;
     double y = 0;
     int delta = 0;
+    double amount = 0; ///< Turn and Twist.
     std::string text;
     PieMode mode = PieMode::NodeChain;
     bool held = false; ///< Summons: the summoning press is still held.
 };
 
-/// When a binding applies.
-enum class When { Any, Open, Closed };
+/// When a binding applies. Control: a control is open in the pie's place
+/// (rule 2.7); Open also matches then.
+enum class When { Any, Open, Closed, Control };
 
 struct Binding {
     std::string event;
     std::string control; ///< Empty matches any; "Ctrl+*" matches any Ctrl combination.
     When when = When::Any;
-    std::string intent; ///< "summon-home", "summon-context", "aim", "press", "release", "step", "select", "back", "zoom", "quick-select", "ignore"
-    int delta = 0; ///< For "step" and "zoom" with a fixed amount (0: from the event).
+    std::string intent; ///< "summon-home", "summon-context", "aim", "press", "release", "step", "select", "back", "zoom", "quick-select", "turn", "twist", "jump", "ignore"
+    int delta = 0; ///< For "step", "zoom" and "jump" with a fixed amount (0: from the event).
     bool activates = false; ///< Using this binding makes its row the active input.
     std::string note; ///< What the matrix says, or "GUESS: ...".
 };
@@ -86,7 +91,7 @@ struct Matrix {
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";
-inline constexpr int MatrixFormatVersion = 1;
+inline constexpr int MatrixFormatVersion = 2;
 
 struct MatrixReadResult {
     std::optional<Matrix> matrix;
@@ -103,8 +108,9 @@ class InputRouter
 public:
     explicit InputRouter(Matrix matrix, std::string initialInput = "mouse");
 
-    /// `pieOpen`: whether a pie is open now (bindings can depend on it).
-    std::vector<Intent> handle(const RawEvent &event, bool pieOpen);
+    /// `pieOpen`: whether a pie is open now; `controlActive`: whether a control
+    /// is open in its place (bindings can depend on both).
+    std::vector<Intent> handle(const RawEvent &event, bool pieOpen, bool controlActive = false);
 
     const std::string &activeInput() const
     {

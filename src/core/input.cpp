@@ -69,9 +69,9 @@ MatrixReadResult readMatrix(const std::string &json)
         r.errors.push_back("unsupported matrix version " + std::to_string(version));
         return r;
     }
-    static const std::vector<std::string> intents = {"summon-home", "summon-context", "aim",  "press",        "release", "step",
-                                                     "select",      "back",           "zoom", "quick-select", "ignore"};
-    static const std::vector<std::string> events = {"move", "press", "release", "key", "key-tap", "scroll", "pinch", "hold"};
+    static const std::vector<std::string> intents = {"summon-home", "summon-context", "aim",  "press", "release", "step",  "select", "back",
+                                                     "zoom",        "quick-select",   "turn", "twist", "jump",    "ignore"};
+    static const std::vector<std::string> events = {"move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold"};
     Matrix m;
     m.release = top.value(QStringLiteral("release")).toInt();
     m.device = str(top.value(QStringLiteral("device")));
@@ -98,7 +98,10 @@ MatrixReadResult readMatrix(const std::string &json)
             b.activates = bo.value(QStringLiteral("activates")).toBool(false);
             b.note = str(bo.value(QStringLiteral("note")));
             const std::string when = str(bo.value(QStringLiteral("when")));
-            b.when = when == "open" ? When::Open : when == "closed" ? When::Closed : When::Any;
+            b.when = when == "open" ? When::Open : when == "closed" ? When::Closed : when == "control" ? When::Control : When::Any;
+            if (!when.empty() && when != "open" && when != "closed" && when != "control") {
+                r.errors.push_back(row.input + ": \"when\" must be open, closed or control");
+            }
             if (std::find(events.begin(), events.end(), b.event) == events.end()) {
                 r.errors.push_back(row.input + ": unknown event \"" + b.event + "\"");
             }
@@ -133,8 +136,9 @@ PieMode InputRouter::activeMode() const
     return row ? row->mode : PieMode::NodeChain;
 }
 
-std::vector<Intent> InputRouter::handle(const RawEvent &e, bool pieOpen)
+std::vector<Intent> InputRouter::handle(const RawEvent &e, bool pieOpen, bool controlActive)
 {
+    controlActive = controlActive && pieOpen;
     std::vector<Intent> out;
     const MatrixRow *row = m_matrix.row(e.device);
     if (!row) {
@@ -156,7 +160,7 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, bool pieOpen)
         if (b.event != e.event || !controlMatches(b.control, e.control)) {
             continue;
         }
-        if ((b.when == When::Open && !pieOpen) || (b.when == When::Closed && pieOpen)) {
+        if ((b.when == When::Open && !pieOpen) || (b.when == When::Closed && pieOpen) || (b.when == When::Control && !controlActive)) {
             continue;
         }
         if (b.activates && e.device != m_active) {
@@ -197,6 +201,15 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, bool pieOpen)
         } else if (b.intent == "quick-select") {
             i.kind = IntentKind::QuickSelect;
             i.text = e.control;
+        } else if (b.intent == "turn" || b.intent == "twist") {
+            i.kind = b.intent == "turn" ? IntentKind::Turn : IntentKind::Twist;
+            i.amount = e.amount;
+            if (i.amount == 0) {
+                return out;
+            }
+        } else if (b.intent == "jump") {
+            i.kind = IntentKind::Jump;
+            i.delta = b.delta != 0 ? b.delta : 1;
         }
         out.push_back(i);
         return out; // The first matching binding wins.

@@ -110,6 +110,17 @@ bool PieInputArea::pieOpen() const
     return m_controller && m_controller->property("open").toBool();
 }
 
+bool PieInputArea::controlActive() const
+{
+    return m_controller && m_controller->property("controlActive").toBool();
+}
+
+bool PieInputArea::controllerHas(const char *signature) const
+{
+    // Turn, twist and jump are for controls: a plain PieController has none.
+    return m_controller && m_controller->metaObject()->indexOfMethod(signature) >= 0;
+}
+
 void PieInputArea::route(const RawEvent &raw)
 {
     if (!m_router) {
@@ -119,7 +130,7 @@ void PieInputArea::route(const RawEvent &raw)
         }
     }
     const std::string before = m_router->activeInput();
-    const std::vector<Intent> intents = m_router->handle(raw, pieOpen());
+    const std::vector<Intent> intents = m_router->handle(raw, pieOpen(), controlActive());
     qCDebug(lcInput) << raw.device.c_str() << raw.event.c_str() << raw.control.c_str() << raw.x << raw.y << "->" << intents.size() << "intent(s)";
     if (m_router->activeInput() != before) {
         Q_EMIT activeInputChanged();
@@ -169,6 +180,21 @@ void PieInputArea::apply(const Intent &i)
     }
     case IntentKind::SetMode:
         c->setProperty("mode", mode);
+        break;
+    case IntentKind::Turn:
+        if (controllerHas("turn(double)")) {
+            QMetaObject::invokeMethod(c, "turn", Q_ARG(qreal, i.amount));
+        }
+        break;
+    case IntentKind::Twist:
+        if (controllerHas("twist(double)")) {
+            QMetaObject::invokeMethod(c, "twist", Q_ARG(qreal, i.amount));
+        }
+        break;
+    case IntentKind::Jump:
+        if (controllerHas("jump(int)")) {
+            QMetaObject::invokeMethod(c, "jump", Q_ARG(int, i.delta));
+        }
         break;
     case IntentKind::SummonHome:
     case IntentKind::SummonContext:
@@ -303,6 +329,51 @@ void PieInputArea::touchEvent(QTouchEvent *e)
         return;
     }
     const QPointF p = e->points().first().position();
+    if (e->points().size() >= 2 && e->type() != QEvent::TouchEnd && e->type() != QEvent::TouchCancel) {
+        // Two fingers: a twist turns an open control anywhere on the pie
+        // (rule 2.9) and a pinch zooms (rule 1.15). The single-finger stroke
+        // they interrupt is dropped, not released, so it chooses nothing.
+        const QPointF a = e->points().at(0).position(), b = e->points().at(1).position();
+        const qreal angle = std::atan2(b.y() - a.y(), b.x() - a.x()) * 180 / M_PI; // clockwise on screen
+        const qreal dist = QLineF(a, b).length();
+        const QPointF mid = (a + b) / 2;
+        if (!m_multiTouch) {
+            m_multiTouch = true;
+            m_holdTimer.stop();
+            m_touchPinch = 0;
+            if (controlActive()) {
+                // A control's own drag ends here; a pie's stroke is dropped
+                // instead, since releasing it would choose a slice.
+                route({"touch-screen", "release", "", a.x(), a.y(), 0});
+            }
+        } else {
+            qreal turn = angle - m_touchAngle;
+            turn -= 360 * std::round(turn / 360);
+            if (turn != 0) {
+                route({"touch-screen", "rotate", "", mid.x(), mid.y(), turn});
+            }
+            if (m_touchDistance > 0) {
+                // PLACEHOLDER, as for the touchpad: 12% of pinch is one notch.
+                m_touchPinch += dist / m_touchDistance - 1;
+                while (std::abs(m_touchPinch) >= 0.12) {
+                    const qreal step = m_touchPinch > 0 ? 1 : -1;
+                    m_touchPinch -= step * 0.12;
+                    route({"touch-screen", "pinch", "", mid.x(), mid.y(), step});
+                }
+            }
+        }
+        m_touchAngle = angle;
+        m_touchDistance = dist;
+        e->accept();
+        return;
+    }
+    if (m_multiTouch) {
+        if (e->type() == QEvent::TouchEnd || e->type() == QEvent::TouchCancel) {
+            m_multiTouch = false;
+        }
+        e->accept();
+        return; // The rest of a two-finger gesture, down to the last finger.
+    }
     switch (e->type()) {
     case QEvent::TouchBegin:
         m_touchStart = p;
@@ -393,6 +464,12 @@ bool PieInputArea::event(QEvent *e)
                 const qreal step = m_pinch > 0 ? 1 : -1;
                 m_pinch -= step * 0.12;
                 route({"touchpad", "pinch", "", g->position().x(), g->position().y(), step});
+            }
+        } else if (g->gestureType() == Qt::RotateNativeGesture) {
+            // A two-finger twist on the touchpad (rule 2.9): degrees,
+            // clockwise positive as Wayland's pointer gestures report it.
+            if (g->value() != 0) {
+                route({"touchpad", "rotate", "", g->position().x(), g->position().y(), g->value()});
             }
         } else if (g->gestureType() == Qt::EndNativeGesture) {
             m_pinch = 0;

@@ -14,6 +14,12 @@ What this project adds:
 - **`tick-tock-first-test`** (host): Meta through a KWin script with the pointer position; a full-screen layer-shell overlay with exclusive keyboard; the open windows from libtaskmanager as a pie; activation of the chosen one. A prototype for M1 only: the window pie belongs to tick-tock-windows and Meta's home pie to tick-tock-home-search.
 - **Tests**: the rows as a table, mode switching, held summons, a matrix change made as a data edit; and the end-to-end exit check with a fake-input driver and test windows.
 
+## Matrix format version 2: intents for controls (proposed by tick-tock-controls, in review)
+
+Branch `control-intents`. `when: control` matches only while a control is open in the pie's place (rule 2.7); the `rotate` event (a two-finger twist); the `turn`, `twist` and `jump` intents. Rows: the wheel and a touchpad's two-finger scroll turn an open control, two fingers twist it on a touchpad or a touch screen, Up and Down raise and lower it, Page Up and Page Down jump (guesses, `docs/matrix-data.md`). `PieInputArea` reads the controller's `controlActive`, sends turn, twist and jump only to a controller that has them (tick-tock-controls' `ControlHost`), routes `RotateNativeGesture` and two touch points as twists, and two touch points' pinch as zoom (the touch screen row already bound it). The fake-input driver gains `scroll` and touch commands. Tests: `core.router` (`controlsTurn`); tick-tock-controls' end-to-end test drives the wheel, keys and touch twist through it.
+
+Open points it adds: keys on a control (Up raises, Page Up jumps up; guesses); a two-finger scroll turns like the wheel (interpretation); two fingers on a touch screen drop the stroke the first one began (interpretation); the touchpad twist's sign and units need a real touchpad.
+
 ## Next
 
 - Merge the M1 pull requests here and in tick-tock-pie-engine; tick-tock-shell moves the pins.
