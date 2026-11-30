@@ -78,9 +78,19 @@ exit 0
 SESSION
 chmod +x "$home/session.sh"
 
+# Headless (CI), or a window on the lab display when TICKTOCK_LAB_DISPLAY names
+# its socket (tick-tock-shell/scripts/in-container.sh), so it can be watched.
+if [ -n "${TICKTOCK_LAB_DISPLAY:-}" ] && [ -S "$TICKTOCK_LAB_DISPLAY" ]; then
+    backend=""
+    export WAYLAND_DISPLAY="$TICKTOCK_LAB_DISPLAY"
+else
+    backend="--virtual"
+    unset WAYLAND_DISPLAY
+fi
+
 TT_WAYLAND_DEBUG="${TICKTOCK_WAYLAND_DEBUG:-0}" TT_HOME="$home" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_MATRIX="$MATRIX" TT_FAKE="$FAKE" TT_TESTWIN="$TESTWIN" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
-    timeout 120 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \
+    timeout 120 dbus-run-session -- kwin_wayland $backend --width 1280 --height 800 --no-lockscreen \
     --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1
 
 echo "--- result"; cat "$home/result" 2>/dev/null
