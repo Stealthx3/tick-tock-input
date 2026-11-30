@@ -1,0 +1,92 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# The overlay gesture's KWin script (src/host/overlaygesture), end to end in a
+# headless nested KWin, with a stand-in. KWin's fake-input protocol has no
+# touchpad gestures, so the real four-finger pinch cannot be made here (it is
+# on the Linux machine checklist, docs/status.md). Instead:
+#  - the script's own main.qml loads in KWin as a component (OverlayGesture),
+#    so its PinchGestureHandler and DBusCall are checked against this KWin: if
+#    either failed, the component and the whole test script would not load;
+#  - a test main.qml beside it adds a ShortcutHandler (Meta+F12) that calls
+#    the same summon() the pinch calls;
+#  - ticktock-overlay-standin owns org.kde.plasmashell and logs the call,
+#    which must be Summon("") on /org/ticktock/Table/Overlay.
+#
+# Usage: test-overlay-gesture.sh <kwin script package folder>
+#                                <ticktock-fake-input> <ticktock-overlay-standin>
+# TICKTOCK_TEST_KEEP=<dir> keeps the logs there.
+set -u
+KWINSCRIPT="$1"; FAKE="$2"; STANDIN="$3"
+id=tick-tock-overlay-gesture
+
+if [ -n "${TICKTOCK_TEST_KEEP:-}" ]; then
+    home="$TICKTOCK_TEST_KEEP"; rm -rf "$home"; mkdir -p "$home"
+else
+    home=$(mktemp -d); trap 'rm -rf "$home"' EXIT
+fi
+mkdir -p "$home/config" "$home/runtime" "$home/data/kwin/scripts"
+chmod 700 "$home/runtime"
+pkg="$home/data/kwin/scripts/$id"
+cp -r "$KWINSCRIPT" "$pkg"
+rm -f "$pkg/CMakeLists.txt"
+ui="$pkg/contents/ui"
+mv "$ui/main.qml" "$ui/OverlayGesture.qml"
+cat >"$ui/main.qml" <<'QML'
+// Test only: the real script as a component, plus a shortcut that does what
+// the pinch does.
+import QtQuick
+import org.kde.kwin
+
+Item {
+    OverlayGesture {
+        id: gesture
+    }
+    ShortcutHandler {
+        name: "tick-tock-overlay-gesture-test"
+        text: "Tick-Tock overlay gesture (test)"
+        sequence: "Meta+F12"
+        onActivated: gesture.summon()
+    }
+}
+QML
+cat >"$home/config/kwinrc" <<CONF
+[Plugins]
+${id}Enabled=true
+CONF
+
+cat >"$home/session.sh" <<'SESSION'
+#!/bin/sh
+h="$TT_HOME"; r="$h/result"
+"$TT_STANDIN" "$h/calls.log" >"$h/standin.log" 2>&1 &
+for i in $(seq 1 50); do
+    dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.NameHasOwner \
+        string:org.kde.plasmashell 2>/dev/null | grep -q 'boolean true' && break
+    sleep 0.2
+done
+sleep 1
+# Meta+F12 as a chord: Meta held while F12 (evdev 88) is tapped.
+"$TT_FAKE" keydown 125 sleep 60 key 88 sleep 60 keyup 125 sleep 1000
+echo "calls=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
+kill $(jobs -p) 2>/dev/null
+exit 0
+SESSION
+chmod +x "$home/session.sh"
+
+TT_HOME="$home" TT_FAKE="$FAKE" TT_STANDIN="$STANDIN" \
+XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
+QT_LOGGING_RULES="kwin_scripting.debug=true" \
+    timeout 90 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \
+    --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1
+
+echo "--- result"; cat "$home/result" 2>/dev/null
+ok=1
+grep -q '^calls=Summon "";$' "$home/result" 2>/dev/null || { echo "FAIL: the script did not call Summon(\"\") once"; ok=0; }
+if [ "$ok" = 1 ]; then
+    echo "ok: the overlay gesture script loads in KWin and calls the Table's Summon(\"\")"
+    exit 0
+fi
+echo "--- kwin"; grep -v '^dbus-daemon' "$home/kwin.log" | grep -i -E 'tick-tock|script|qml|error|warn' | tail -n 25
+echo "--- standin"; cat "$home/standin.log" 2>/dev/null
+exit 1
