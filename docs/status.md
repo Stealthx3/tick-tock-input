@@ -20,6 +20,14 @@ What this project adds:
 
 Open points it adds: keys on a control (Up raises, Page Up jumps up; guesses); a two-finger scroll turns like the wheel (interpretation); two fingers on a touch screen drop the stroke the first one began (interpretation); the touchpad twist's sign and units need a real touchpad.
 
+## Matrix format version 4: hold timing; the trigger on a pie (in review)
+
+Branch `matrix-v4-hold`. Asked by the integration session; additive, and versions 1 to 3 still read (`docs/matrix-data.md`, version table):
+
+- **Hold timing per row** (`hold: {ms, tolerance, isGuess, note}`), read in core (`Matrix::holdTiming`) and QML (`PieInputArea.holdTiming(input)`), so hosts stop hard-coding a hold. The touch screen: 500 ms within 12 px, marked guesses (the design documents give none); `PieInputArea` now times its touch hold from it. The release 2 draft's controller: 2 s (given by the matrix).
+- **The trigger on an open pie** (release 2 draft; tick-tock-controls' open point 22): `when: pull-slice` (the controller's `pullAimed` property); the right trigger pulls an aimed pull slice and otherwise zooms in; the left trigger zooms out; a trigger zooms once each time it passes half its travel (placeholder). Marked as an interpretation for the artbook.
+- **Tests**: `core.router` (`holdTiming`, `triggerPullsOrZooms`, versions); `renderer.pieinputarea` (`triggerOnAPie`, `holdTimingFromTheMatrix`). Passes in the lab: Plasma-free, Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04), e2e included.
+
 ## Matrix format version 3: controls' stick, trigger and second axis; the overlay intent: merged (#8)
 
  As tick-tock-controls proposed (its `docs/status.md`, Interface needs), all additive; version 1 and 2 documents still read (`docs/matrix-data.md` has the version table):
@@ -58,15 +66,18 @@ Open points it adds: keys on a control (Up raises, Page Up jumps up; guesses); a
 7. **Who owns Meta in a full Tick-Tock session** (see tick-tock-pie-engine, open point 9).
 8. **The first-test app's window order** is most recently used first (placeholder; the window pie's order belongs to tick-tock-windows).
 9. **Check first** items from the README (a global three-finger press; reassigning KWin's touchpad gestures) are not started; they need real hardware.
-10. **Controller row, release 2 draft**: D-pad directions on an open control and on a pie are guesses; the right trigger pulls over a control instead of zooming (interpretation of rule 1.15); the stick's 15% dead zone is a placeholder. The controller's summons, its stick on a pie (needs an angle aim in the pie engine) and its triggers' zoom are release 2.
+10. **Controller row, release 2 draft**: D-pad directions on an open control and on a pie are guesses; the right trigger pulls over a control instead of zooming (interpretation of rule 1.15); the stick's 15% dead zone is a placeholder. The controller's summons and its stick on a pie (needs an angle aim in the pie engine) are release 2.
 11. **The four-finger pinch is in a KWin script**, so changing it is a script edit as well as a data edit.
 12. **Gamepad source**: nothing reads a real gamepad yet (Qt has none; evdev or SDL in release 2). A uinput fake gamepad for end-to-end tests needs `/dev/uinput` in the lab guest and containers (tick-tock-shell's provisioning).
 13. **A held pinch** (rule 5.7: held, the overlay opens on every screen) is not told apart from a tap: KWin reports a pinch once it completes. Press and Release on the router could carry it if a hold is defined for a pinch (design question).
+14. **Hold timing values**: the touch screen's 500 ms and 12 px are guesses; tick-tock-context-pies' title bar hook used 8 px, and the Timepiece holds 600 ms before a drag (a drag start, not the matrix's press and hold, so it may keep its own). The pen has no press and hold in the matrix (its context trigger is the barrel button), so no pen timing; the title bar hook's pen hold is outside the matrix (design question).
+15. **The trigger on a pie** pulls an aimed pull slice, else zooms (interpretation for the artbook); a trigger counts as pressed past half its travel (placeholder).
 
 ## Interface needs
 
-- The matrix data is a shared interface (format version 3). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
-- From tick-tock-controls: `ControlHost.aim(angle, tilt)`, `pull(amount)` and `step2(delta)`, called by name (proposed there).
+- The matrix data is a shared interface (format version 4, in review). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
+- From tick-tock-controls: `ControlHost.aim(angle, tilt)`, `pull(amount)` and `step2(delta)`, called by name; and (format 4) a `pullAimed` property, true while the open pie's aimed slice is an enabled pull slice, so the trigger can pull it.
+- For hosts that time a press and hold (tick-tock-context-pies' title bar hook, the Timepiece): read the row's timing from `PieInputArea.holdTiming(input)` or `Matrix::holdTiming`, or the `hold` object in the installed `desktop-release1.json`.
 - For tick-tock-shell: the Tick-Tock session enables the KWin script `tick-tock-overlay-gesture` (`[Plugins] tick-tock-overlay-gestureEnabled=true` in kwinrc, or KWin's scripting D-Bus); it is off by default so installing it does not change a plain Plasma session.
 - From tick-tock-table: `org.ticktock.Table.Overlay.Summon(output)` on plasmashell's connection, as documented there.
 - From tick-tock-pie-engine: `PieController`'s invokable methods (`pointerMoved`, `pointerPressed`, `pointerReleased`, `step`, `select`, `back`, `zoomBy`, `quickSelect`) and its `mode` and `open` properties, used by name.

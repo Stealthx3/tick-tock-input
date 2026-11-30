@@ -241,7 +241,7 @@ private Q_SLOTS:
         QCOMPARE(out.back().amount, 0.7);
         QCOMPARE(r.handle(ev("controller", "trigger", "right", 0, 0, 1.5), true, true).back().amount, 1.0);
         QCOMPARE(r.handle(ev("controller", "trigger", "right", 0, 0, 0), true, true).back().amount, 0.0); // let go
-        QVERIFY(r.handle(ev("controller", "trigger", "left", 0, 0, 1), true, true).empty());
+        QCOMPARE(kinds(r.handle(ev("controller", "trigger", "left", 0, 0, 1), true, true)), QStringLiteral("Zoom")); // shrinks, as Ctrl and the wheel still zoom over a control (version 4)
 
         // The D-pad: up and down step, left and right the second axis; B back.
         QCOMPARE(r.handle(ev("controller", "press", "DpadUp"), true, true).back().delta, 1);
@@ -273,7 +273,59 @@ private Q_SLOTS:
         QVERIFY(r2.matrix);
         InputRouter router(*r2.matrix, "keyboard");
         QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true, true)), QStringLiteral("Step"));
-        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":4,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":5,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+        // Version 3 documents are still read.
+        QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+    }
+
+    // Version 4: press and hold timing per row, for hosts to read.
+    void holdTiming()
+    {
+        const Matrix m = desktop();
+        const HoldTiming *touch = m.holdTiming("touch-screen");
+        QVERIFY(touch);
+        QCOMPARE(touch->ms, 500);
+        QCOMPARE(touch->tolerance, 12.0);
+        QVERIFY(touch->isGuess); // the documents give no value
+        QVERIFY(!m.holdTiming("mouse")); // no press and hold
+        QVERIFY(!m.holdTiming("nothing"));
+        const HoldTiming *controller = read(CONTROLLER_DRAFT_FILE).holdTiming("controller");
+        QVERIFY(controller);
+        QCOMPARE(controller->ms, 2000); // the matrix: hold Guide or Menu for 2 s
+        QVERIFY(!controller->isGuess);
+        const auto bad = readMatrix(R"({"format":"org.ticktock.input-matrix","version":4,"rows":[{"input":"pen","mode":"node-chain","hold":{"ms":0}}]})");
+        QVERIFY(!bad.matrix);
+        QVERIFY(QString::fromStdString(bad.errors.front()).contains(QStringLiteral("hold")));
+    }
+
+    // Release 2 draft: on an open pie the right trigger pulls an aimed pull
+    // slice and otherwise zooms, a notch per press (rule 1.15).
+    void triggerPullsOrZooms()
+    {
+        InputRouter r(withControllerDraft());
+        PieState pullSlice{true, false, true};
+        PieState pie{true, false, false};
+        auto out = r.handle(ev("controller", "trigger", "right", 0, 0, 0.3), pullSlice);
+        QCOMPARE(kinds(out), QStringLiteral("SetMode,Pull"));
+        QCOMPARE(out.back().amount, 0.3);
+        QCOMPARE(kinds(r.handle(ev("controller", "trigger", "right", 0, 0, 1), pullSlice)), QStringLiteral("Pull"));
+        QCOMPARE(r.handle(ev("controller", "trigger", "right", 0, 0, 0), pullSlice).back().amount, 0.0);
+        // No pull slice aimed: zoom once as the trigger passes half its travel.
+        QVERIFY(r.handle(ev("controller", "trigger", "right", 0, 0, 0.3), pie).empty());
+        out = r.handle(ev("controller", "trigger", "right", 0, 0, 0.6), pie);
+        QCOMPARE(kinds(out), QStringLiteral("Zoom"));
+        QCOMPARE(out.back().delta, 1);
+        QVERIFY(r.handle(ev("controller", "trigger", "right", 0, 0, 0.9), pie).empty()); // still held
+        QVERIFY(r.handle(ev("controller", "trigger", "right", 0, 0, 0), pie).empty());
+        QCOMPARE(kinds(r.handle(ev("controller", "trigger", "right", 0, 0, 0.7), pie)), QStringLiteral("Zoom")); // pressed again
+        // The left trigger shrinks, even over a pull slice.
+        out = r.handle(ev("controller", "trigger", "left", 0, 0, 1), pullSlice);
+        QCOMPARE(kinds(out), QStringLiteral("Zoom"));
+        QCOMPARE(out.back().delta, -1);
+        // An open control still takes the right trigger as pull.
+        QCOMPARE(kinds(r.handle(ev("controller", "trigger", "right", 0, 0, 0.4), PieState{true, true, false})), QStringLiteral("Pull"));
+        // No pie: nothing.
+        QVERIFY(r.handle(ev("controller", "trigger", "right", 0, 0, 1), PieState{}).empty());
     }
 
     void changingTheMatrixIsADataEdit()

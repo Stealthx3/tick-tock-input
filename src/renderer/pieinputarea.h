@@ -22,6 +22,7 @@
 #include <QHash>
 #include <QPointer>
 #include <QQuickItem>
+#include <QVariantMap>
 #include <qqmlregistration.h>
 
 #include <input.h>
@@ -72,6 +73,10 @@ public:
     Q_INVOKABLE void gamepadTrigger(const QString &trigger, qreal amount);
     /// A touchpad gesture the compositor recognised, such as "pinch-out-4".
     Q_INVOKABLE void gesture(const QString &name);
+    /// The matrix row's press and hold timing (format 4): {ms, tolerance,
+    /// isGuess, note}, or an empty map when the row has none. Hosts read it
+    /// instead of hard-coding a hold time.
+    Q_INVOKABLE QVariantMap holdTiming(const QString &input);
 
 Q_SIGNALS:
     void controllerChanged();
@@ -106,6 +111,10 @@ private:
     void loadMatrix();
     bool pieOpen() const;
     bool controlActive() const;
+    bool pullAimed() const;
+    /// The touch screen's hold from the matrix, or the placeholder.
+    int touchHoldMs() const;
+    qreal touchHoldTolerance() const;
     bool controllerHas(const char *signature) const;
     void route(const ticktock::input::RawEvent &raw);
     void apply(const ticktock::input::Intent &intent);

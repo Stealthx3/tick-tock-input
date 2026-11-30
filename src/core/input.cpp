@@ -66,6 +66,12 @@ void Matrix::addRows(const Matrix &other)
     }
 }
 
+const HoldTiming *Matrix::holdTiming(const std::string &input) const
+{
+    const MatrixRow *r = row(input);
+    return r && r->hold ? &*r->hold : nullptr;
+}
+
 MatrixReadResult readMatrix(const std::string &json)
 {
     MatrixReadResult r;
@@ -105,6 +111,18 @@ MatrixReadResult readMatrix(const std::string &json)
         row.mode = mode == "child-ring" ? PieMode::ChildRing : PieMode::NodeChain;
         row.modeIsGuess = ro.value(QStringLiteral("modeIsGuess")).toBool(false);
         row.source = str(ro.value(QStringLiteral("source")));
+        if (ro.contains(QStringLiteral("hold"))) {
+            const QJsonObject ho = ro.value(QStringLiteral("hold")).toObject();
+            HoldTiming h;
+            h.ms = ho.value(QStringLiteral("ms")).toInt(0);
+            h.tolerance = ho.value(QStringLiteral("tolerance")).toDouble(0);
+            h.isGuess = ho.value(QStringLiteral("isGuess")).toBool(false);
+            h.note = str(ho.value(QStringLiteral("note")));
+            if (h.ms <= 0 || h.tolerance < 0) {
+                r.errors.push_back(row.input + ": \"hold\" needs \"ms\" above 0 and a \"tolerance\" of 0 or more");
+            }
+            row.hold = h;
+        }
         for (const QJsonValue &bv : ro.value(QStringLiteral("bindings")).toArray()) {
             const QJsonObject bo = bv.toObject();
             Binding b;
@@ -115,9 +133,13 @@ MatrixReadResult readMatrix(const std::string &json)
             b.activates = bo.value(QStringLiteral("activates")).toBool(false);
             b.note = str(bo.value(QStringLiteral("note")));
             const std::string when = str(bo.value(QStringLiteral("when")));
-            b.when = when == "open" ? When::Open : when == "closed" ? When::Closed : when == "control" ? When::Control : When::Any;
-            if (!when.empty() && when != "open" && when != "closed" && when != "control") {
-                r.errors.push_back(row.input + ": \"when\" must be open, closed or control");
+            b.when = when == "open"     ? When::Open
+                : when == "closed"     ? When::Closed
+                : when == "control"    ? When::Control
+                : when == "pull-slice" ? When::PullSlice
+                                       : When::Any;
+            if (!when.empty() && when != "open" && when != "closed" && when != "control" && when != "pull-slice") {
+                r.errors.push_back(row.input + ": \"when\" must be open, closed, control or pull-slice");
             }
             if (std::find(events.begin(), events.end(), b.event) == events.end()) {
                 r.errors.push_back(row.input + ": unknown event \"" + b.event + "\"");
@@ -155,7 +177,21 @@ PieMode InputRouter::activeMode() const
 
 std::vector<Intent> InputRouter::handle(const RawEvent &e, bool pieOpen, bool controlActive)
 {
-    controlActive = controlActive && pieOpen;
+    return handle(e, PieState{pieOpen, controlActive, false});
+}
+
+std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
+{
+    const bool pieOpen = pie.open;
+    const bool controlActive = pie.controlActive && pieOpen;
+    const bool pullAimed = pie.pullAimed && pieOpen;
+    // A trigger taken as a button (zoom) acts once as it passes the threshold.
+    bool triggerPressed = false;
+    if (e.event == "trigger") {
+        double &last = m_triggers[e.device + ":" + e.control];
+        triggerPressed = last < TriggerPressThreshold && e.amount >= TriggerPressThreshold;
+        last = e.amount;
+    }
     std::vector<Intent> out;
     const MatrixRow *row = m_matrix.row(e.device);
     if (!row) {
@@ -177,7 +213,8 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, bool pieOpen, bool co
         if (b.event != e.event || !controlMatches(b.control, e.control)) {
             continue;
         }
-        if ((b.when == When::Open && !pieOpen) || (b.when == When::Closed && pieOpen) || (b.when == When::Control && !controlActive)) {
+        if ((b.when == When::Open && !pieOpen) || (b.when == When::Closed && pieOpen) || (b.when == When::Control && !controlActive)
+            || (b.when == When::PullSlice && !pullAimed)) {
             continue;
         }
         if (b.activates && e.device != m_active) {
@@ -218,6 +255,13 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, bool pieOpen, bool co
             i.kind = IntentKind::Select;
         } else if (b.intent == "back") {
             i.kind = IntentKind::Back;
+        } else if (b.intent == "zoom" && e.event == "trigger") {
+            // Rule 1.15: a trigger zooms by a notch each time it is pressed.
+            i.kind = IntentKind::Zoom;
+            i.delta = b.delta != 0 ? b.delta : 1;
+            if (!triggerPressed) {
+                return out;
+            }
         } else if (b.intent == "zoom") {
             i.kind = IntentKind::Zoom;
             i.delta = b.delta != 0 ? b.delta : (e.amount > 0 ? 1 : e.amount < 0 ? -1 : 0);
