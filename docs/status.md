@@ -20,6 +20,10 @@ Branch `control-intents`. `when: control` matches only while a control is open i
 
 Open points it adds: keys on a control (Up raises, Page Up jumps up; guesses); a two-finger scroll turns like the wheel (interpretation); two fingers on a touch screen drop the stroke the first one began (interpretation); the touchpad twist's sign and units need a real touchpad.
 
+## Fake input: keydown and keyup (in review)
+
+Branch `fake-input-keydown`. `ticktock-fake-input` gains `keydown K` and `keyup K`, so end-to-end tests can hold a chord such as Meta+Space (asked for by the Timepiece and the Table, which carry TEMPORARY copies of the driver until this merges; tick-tock-shell's Follow-ups). The first test now taps Meta as `keydown 125`, a pause, `keyup 125`. Passes in the lab on Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04).
+
 ## Next
 
 - Merge the M1 pull requests here and in tick-tock-pie-engine; tick-tock-shell moves the pins.

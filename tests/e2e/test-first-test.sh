@@ -55,7 +55,8 @@ for i in $(seq 1 50); do
     sleep 0.2
 done
 
-"$TT_FAKE" move 500 400 sleep 300 key 125 sleep 900
+# Meta as keydown and keyup with a pause between, as a chord holds a key.
+"$TT_FAKE" move 500 400 sleep 300 keydown 125 sleep 60 keyup 125 sleep 900
 echo "summon=$(prop LastSummon)" >>"$r"
 echo "open_after_meta=$(prop IsOpen)" >>"$r"
 echo "slices=$(prop SliceCount)" >>"$r"
