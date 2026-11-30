@@ -1,6 +1,6 @@
 {
   "format": "org.ticktock.input-matrix",
-  "version": 3,
+  "version": 4,
   "device": "desktop",
   "release": 1,
   "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), desktop rows in release 1 (plan section 2); artbook rules 1.2, 1.4, 1.11, 1.12, 1.15, 2.7, 2.9, 2.10, 5.7",
@@ -90,6 +90,7 @@
       "mode": "node-chain",
       "modeIsGuess": true,
       "source": "Desktop · Touch screen (node chain is a guess, as on tablets)",
+      "hold": { "ms": 500, "tolerance": 12, "isGuess": true, "note": "GUESS: the matrix says press and hold but gives no time or movement; about Plasma's touch long press. Hosts read this instead of hard-coding (tick-tock-context-pies' title bar hook, the Timepiece)" },
       "bindings": [
         { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Meta from a keyboard while touching; tapping the clock comes with the Timepiece" },
         { "event": "hold", "when": "closed", "intent": "summon-context", "activates": true, "note": "Press and hold" },

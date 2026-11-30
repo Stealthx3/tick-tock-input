@@ -20,11 +20,10 @@ Q_LOGGING_CATEGORY(lcInput, "org.ticktock.input", QtWarningMsg)
 
 namespace
 {
-// PLACEHOLDER: how long a touch must stay put to count as press and hold, and
-// how far it may move. Plasma's touch long press is about half a second; the
-// design documents set no value.
-constexpr int holdMs = 500;
-constexpr qreal holdSlop = 12;
+// Fallback when the matrix gives the touch screen no hold timing (format 4
+// puts it in the touch screen row, as a guess: the design documents set none).
+constexpr int fallbackHoldMs = 500;
+constexpr qreal fallbackHoldTolerance = 12;
 // PLACEHOLDER: a stick tilted less than this reads as centered. Common
 // gamepad dead zones are 10 to 20%; no design document sets one.
 constexpr qreal stickDeadZone = 0.15;
@@ -145,6 +144,39 @@ bool PieInputArea::controlActive() const
     return m_controller && m_controller->property("controlActive").toBool();
 }
 
+bool PieInputArea::pullAimed() const
+{
+    // tick-tock-controls' ControlHost: the aimed slice is a pull slice.
+    return m_controller && m_controller->property("pullAimed").toBool();
+}
+
+int PieInputArea::touchHoldMs() const
+{
+    const HoldTiming *h = m_router ? m_router->matrix().holdTiming("touch-screen") : nullptr;
+    return h ? h->ms : fallbackHoldMs;
+}
+
+qreal PieInputArea::touchHoldTolerance() const
+{
+    const HoldTiming *h = m_router ? m_router->matrix().holdTiming("touch-screen") : nullptr;
+    return h ? h->tolerance : fallbackHoldTolerance;
+}
+
+QVariantMap PieInputArea::holdTiming(const QString &input)
+{
+    if (!m_router) {
+        loadMatrix();
+    }
+    const HoldTiming *h = m_router ? m_router->matrix().holdTiming(input.toStdString()) : nullptr;
+    if (!h) {
+        return {};
+    }
+    return {{QStringLiteral("ms"), h->ms},
+            {QStringLiteral("tolerance"), h->tolerance},
+            {QStringLiteral("isGuess"), h->isGuess},
+            {QStringLiteral("note"), QString::fromStdString(h->note)}};
+}
+
 bool PieInputArea::controllerHas(const char *signature) const
 {
     // Turn, twist and jump are for controls: a plain PieController has none.
@@ -160,7 +192,7 @@ void PieInputArea::route(const RawEvent &raw)
         }
     }
     const std::string before = m_router->activeInput();
-    const std::vector<Intent> intents = m_router->handle(raw, pieOpen(), controlActive());
+    const std::vector<Intent> intents = m_router->handle(raw, PieState{pieOpen(), controlActive(), pullAimed()});
     qCDebug(lcInput) << raw.device.c_str() << raw.event.c_str() << raw.control.c_str() << raw.x << raw.y << "->" << intents.size() << "intent(s)";
     if (m_router->activeInput() != before) {
         Q_EMIT activeInputChanged();
@@ -466,13 +498,16 @@ void PieInputArea::touchEvent(QTouchEvent *e)
     }
     switch (e->type()) {
     case QEvent::TouchBegin:
+        if (!m_router) {
+            loadMatrix(); // for the row's hold timing
+        }
         m_touchStart = p;
-        m_holdTimer.start(holdMs, this);
+        m_holdTimer.start(touchHoldMs(), this);
         notePointer(p);
         route({"touch-screen", "press", "", p.x(), p.y(), 0});
         break;
     case QEvent::TouchUpdate:
-        if (m_holdTimer.isActive() && QLineF(p, m_touchStart).length() > holdSlop) {
+        if (m_holdTimer.isActive() && QLineF(p, m_touchStart).length() > touchHoldTolerance()) {
             m_holdTimer.stop();
         }
         route({"touch-screen", "move", "", p.x(), p.y(), 0});

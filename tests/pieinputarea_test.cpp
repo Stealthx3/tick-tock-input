@@ -44,14 +44,21 @@ public:
     {
         calls << QStringLiteral("back");
     }
+    Q_INVOKABLE void zoomBy(int delta)
+    {
+        calls << QStringLiteral("zoomBy %1").arg(delta);
+    }
 };
 
 // What tick-tock-controls' ControlHost adds for open controls.
 class MockControlHost : public MockController
 {
     Q_OBJECT
+    Q_PROPERTY(bool pullAimed MEMBER pullAimed)
 
 public:
+    bool pullAimed = false;
+
     Q_INVOKABLE void aim(qreal angle, qreal tilt)
     {
         calls << QStringLiteral("aim %1 %2").arg(angle, 0, 'g', 6).arg(tilt, 0, 'g', 6);
@@ -166,6 +173,40 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(area.get(), "gamepadButton", Q_ARG(QString, QStringLiteral("A")), Q_ARG(bool, true));
         QCOMPARE(host.calls, QStringList());
         QCOMPARE(area->property("activeInput").toString(), QStringLiteral("mouse"));
+    }
+
+    void triggerOnAPie()
+    {
+        // Rule 1.15 and controls' open point 22: on an open pie the right
+        // trigger pulls an aimed pull slice and otherwise zooms.
+        MockControlHost host;
+        host.controlActive = false;
+        auto area = makeArea(&host);
+        QVERIFY(area);
+        host.pullAimed = true;
+        QMetaObject::invokeMethod(area.get(), "gamepadTrigger", Q_ARG(QString, QStringLiteral("right")), Q_ARG(qreal, 0.8));
+        QMetaObject::invokeMethod(area.get(), "gamepadTrigger", Q_ARG(QString, QStringLiteral("right")), Q_ARG(qreal, 0));
+        host.pullAimed = false;
+        QMetaObject::invokeMethod(area.get(), "gamepadTrigger", Q_ARG(QString, QStringLiteral("right")), Q_ARG(qreal, 0.8));
+        QCOMPARE(host.calls, QStringList({QStringLiteral("pull 0.8"), QStringLiteral("pull 0"), QStringLiteral("zoomBy 1")}));
+    }
+
+    void holdTimingFromTheMatrix()
+    {
+        MockController pie;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        QVariantMap touch;
+        QMetaObject::invokeMethod(area.get(), "holdTiming", Q_RETURN_ARG(QVariantMap, touch), Q_ARG(QString, QStringLiteral("touch-screen")));
+        QCOMPARE(touch.value(QStringLiteral("ms")).toInt(), 500);
+        QCOMPARE(touch.value(QStringLiteral("tolerance")).toDouble(), 12.0);
+        QVERIFY(touch.value(QStringLiteral("isGuess")).toBool());
+        QVariantMap controller;
+        QMetaObject::invokeMethod(area.get(), "holdTiming", Q_RETURN_ARG(QVariantMap, controller), Q_ARG(QString, QStringLiteral("controller")));
+        QCOMPARE(controller.value(QStringLiteral("ms")).toInt(), 2000); // from the draft, loaded here
+        QVariantMap mouse;
+        QMetaObject::invokeMethod(area.get(), "holdTiming", Q_RETURN_ARG(QVariantMap, mouse), Q_ARG(QString, QStringLiteral("mouse")));
+        QVERIFY(mouse.isEmpty());
     }
 
     void overlayGesture()

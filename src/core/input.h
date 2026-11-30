@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -65,8 +66,9 @@ struct Intent {
 };
 
 /// When a binding applies. Control: a control is open in the pie's place
-/// (rule 2.7); Open also matches then.
-enum class When { Any, Open, Closed, Control };
+/// (rule 2.7); Open also matches then. PullSlice: a pie is open and its aimed
+/// slice is a pull slice (rule 2.14; version 4); Open also matches then.
+enum class When { Any, Open, Closed, Control, PullSlice };
 
 struct Binding {
     std::string event;
@@ -78,12 +80,22 @@ struct Binding {
     std::string note; ///< What the matrix says, or "GUESS: ...".
 };
 
+/// How long a press must stay put to count as press and hold, and how far it
+/// may move meanwhile (version 4). Hosts read it instead of hard-coding.
+struct HoldTiming {
+    int ms = 0;
+    double tolerance = 0; ///< Logical pixels; 0 for buttons.
+    bool isGuess = false; ///< The design documents give no value.
+    std::string note;
+};
+
 struct MatrixRow {
     std::string device; ///< "desktop"
     std::string input; ///< "mouse"
     PieMode mode = PieMode::NodeChain;
     bool modeIsGuess = false;
     std::string source;
+    std::optional<HoldTiming> hold; ///< Rows with a press and hold (version 4).
     std::vector<Binding> bindings;
 };
 
@@ -93,13 +105,15 @@ struct Matrix {
     std::vector<MatrixRow> rows;
 
     const MatrixRow *row(const std::string &input) const;
+    /// The row's press and hold timing, or null when it has none.
+    const HoldTiming *holdTiming(const std::string &input) const;
     /// Adds another document's rows, such as a draft row of a later release;
     /// a row for an input this matrix already has replaces it.
     void addRows(const Matrix &other);
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";
-inline constexpr int MatrixFormatVersion = 3;
+inline constexpr int MatrixFormatVersion = 4;
 
 struct MatrixReadResult {
     std::optional<Matrix> matrix;
@@ -108,6 +122,17 @@ struct MatrixReadResult {
 
 /// Reads a matrix document (UTF-8 JSON, docs/matrix-data.md).
 MatrixReadResult readMatrix(const std::string &json);
+
+/// What the router needs to know about the pie when an event comes.
+struct PieState {
+    bool open = false; ///< A pie is open.
+    bool controlActive = false; ///< A control is open in its place.
+    bool pullAimed = false; ///< Its aimed slice is a pull slice (rule 2.14).
+};
+
+/// A trigger counts as pressed past this much of its travel, for intents that
+/// take it as a button (zoom). PLACEHOLDER: no design document sets it.
+inline constexpr double TriggerPressThreshold = 0.5;
 
 /// Turns raw events into intents with a matrix. Tracks the active input and
 /// reports a mode change the moment it changes (rule 1.9; artbook p. 19).
@@ -119,6 +144,7 @@ public:
     /// `pieOpen`: whether a pie is open now; `controlActive`: whether a control
     /// is open in its place (bindings can depend on both).
     std::vector<Intent> handle(const RawEvent &event, bool pieOpen, bool controlActive = false);
+    std::vector<Intent> handle(const RawEvent &event, const PieState &pie);
 
     const std::string &activeInput() const
     {
@@ -134,6 +160,7 @@ private:
     Matrix m_matrix;
     std::string m_active;
     std::string m_heldSummon; ///< "<input>:<control>" of a press that summoned and is still held.
+    std::map<std::string, double> m_triggers; ///< Last amount per "<input>:<trigger>".
 };
 
 } // namespace ticktock::input
