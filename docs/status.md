@@ -1,8 +1,8 @@
 # Status
 
-## Milestone M1 (first test): built, in review
+## Milestone M1 (first test): done, merged (#2)
 
-Branch `m1-first-test`. Exit check, *a pie opens at the cursor on Meta and switches windows in the nested kwin_wayland session, with no KWin plugin*: **passed** in the lab, on Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04), as `tick-tock-input.e2e.first-test` in tick-tock-shell's integration build. The test opens two windows, moves the pointer to (500, 400) and taps Meta through KWin's fake-input protocol; the pie opens at exactly (500, 400); a loose flick toward one window's slice, far past the drawn pie, and a click activate that window.
+ Exit check, *a pie opens at the cursor on Meta and switches windows in the nested kwin_wayland session, with no KWin plugin*: **passed** in the lab, on Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04), as `tick-tock-input.e2e.first-test` in tick-tock-shell's integration build. The test opens two windows, moves the pointer to (500, 400) and taps Meta through KWin's fake-input protocol; the pie opens at exactly (500, 400); a loose flick toward one window's slice, far past the drawn pie, and a click activate that window.
 
 The pie engine's check-first question (the pointer position when Meta is pressed) is answered in tick-tock-pie-engine's `docs/status.md`: a KWin script reads `workspace.cursorPos` and passes it with Meta.
 
@@ -14,15 +14,15 @@ What this project adds:
 - **`tick-tock-first-test`** (host): Meta through a KWin script with the pointer position; a full-screen layer-shell overlay with exclusive keyboard; the open windows from libtaskmanager as a pie; activation of the chosen one. A prototype for M1 only: the window pie belongs to tick-tock-windows and Meta's home pie to tick-tock-home-search.
 - **Tests**: the rows as a table, mode switching, held summons, a matrix change made as a data edit; and the end-to-end exit check with a fake-input driver and test windows.
 
-## Matrix format version 2: intents for controls (proposed by tick-tock-controls, in review)
+## Matrix format version 2: intents for controls (proposed by tick-tock-controls): merged (#3)
 
-Branch `control-intents`. `when: control` matches only while a control is open in the pie's place (rule 2.7); the `rotate` event (a two-finger twist); the `turn`, `twist` and `jump` intents. Rows: the wheel and a touchpad's two-finger scroll turn an open control, two fingers twist it on a touchpad or a touch screen, Up and Down raise and lower it, Page Up and Page Down jump (guesses, `docs/matrix-data.md`). `PieInputArea` reads the controller's `controlActive`, sends turn, twist and jump only to a controller that has them (tick-tock-controls' `ControlHost`), routes `RotateNativeGesture` and two touch points as twists, and two touch points' pinch as zoom (the touch screen row already bound it). The fake-input driver gains `scroll` and touch commands. Tests: `core.router` (`controlsTurn`); tick-tock-controls' end-to-end test drives the wheel, keys and touch twist through it.
+ `when: control` matches only while a control is open in the pie's place (rule 2.7); the `rotate` event (a two-finger twist); the `turn`, `twist` and `jump` intents. Rows: the wheel and a touchpad's two-finger scroll turn an open control, two fingers twist it on a touchpad or a touch screen, Up and Down raise and lower it, Page Up and Page Down jump (guesses, `docs/matrix-data.md`). `PieInputArea` reads the controller's `controlActive`, sends turn, twist and jump only to a controller that has them (tick-tock-controls' `ControlHost`), routes `RotateNativeGesture` and two touch points as twists, and two touch points' pinch as zoom (the touch screen row already bound it). The fake-input driver gains `scroll` and touch commands. Tests: `core.router` (`controlsTurn`); tick-tock-controls' end-to-end test drives the wheel, keys and touch twist through it.
 
 Open points it adds: keys on a control (Up raises, Page Up jumps up; guesses); a two-finger scroll turns like the wheel (interpretation); two fingers on a touch screen drop the stroke the first one began (interpretation); the touchpad twist's sign and units need a real touchpad.
 
-## Matrix format version 3: controls' stick, trigger and second axis; the overlay intent (in review)
+## Matrix format version 3: controls' stick, trigger and second axis; the overlay intent: merged (#8)
 
-Branch `matrix-v3`. As tick-tock-controls proposed (its `docs/status.md`, Interface needs), all additive; version 1 and 2 documents still read (`docs/matrix-data.md` has the version table):
+ As tick-tock-controls proposed (its `docs/status.md`, Interface needs), all additive; version 1 and 2 documents still read (`docs/matrix-data.md` has the version table):
 
 - **Core**: the `stick`, `trigger` and `gesture` events; `aim` from a stick gives a direction (0 to 360° clockwise from 12) and a tilt (0 to 1); `pull` (0 to 1); `step2` (±1); a global `overlay`.
 - **Rows**: Right and Left on an open control now send `step2`; the touchpad's four-finger pinch out is `overlay` (documenting the KWin script's binding, merged in #9).
@@ -44,7 +44,7 @@ Branch `matrix-v3`. As tick-tock-controls proposed (its `docs/status.md`, Interf
 
 ## Next
 
-- Merge the M1 pull requests here and in tick-tock-pie-engine; tick-tock-shell moves the pins.
+- Nothing in flight: matrix format 3, keydown and keyup, and the overlay gesture are merged. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; the Timepiece and the Table switch to `ticktock-fake-input`'s keydown and keyup.
 - M3: the remaining work on the five rows (pen and touch screen on real hardware, the three-finger press, KWin's touchpad gestures).
 
 ## Open points
@@ -65,7 +65,7 @@ Branch `matrix-v3`. As tick-tock-controls proposed (its `docs/status.md`, Interf
 
 ## Interface needs
 
-- The matrix data is a shared interface (format version 3, in review). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
+- The matrix data is a shared interface (format version 3). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
 - From tick-tock-controls: `ControlHost.aim(angle, tilt)`, `pull(amount)` and `step2(delta)`, called by name (proposed there).
 - For tick-tock-shell: the Tick-Tock session enables the KWin script `tick-tock-overlay-gesture` (`[Plugins] tick-tock-overlay-gestureEnabled=true` in kwinrc, or KWin's scripting D-Bus); it is off by default so installing it does not change a plain Plasma session.
 - From tick-tock-table: `org.ticktock.Table.Overlay.Summon(output)` on plasmashell's connection, as documented there.
