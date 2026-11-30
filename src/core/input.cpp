@@ -4,8 +4,10 @@
 #include "input.h"
 
 #include <QJsonArray>
-#include <algorithm>
 #include <QJsonDocument>
+#include <algorithm>
+#include <cmath>
+#include <numbers>
 #include <QJsonObject>
 
 namespace ticktock::input
@@ -70,8 +72,9 @@ MatrixReadResult readMatrix(const std::string &json)
         return r;
     }
     static const std::vector<std::string> intents = {"summon-home", "summon-context", "aim",  "press", "release", "step",  "select", "back",
-                                                     "zoom",        "quick-select",   "turn", "twist", "jump",    "ignore"};
-    static const std::vector<std::string> events = {"move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold"};
+                                                     "zoom",        "quick-select",   "turn", "twist", "jump",    "pull",  "step2",  "overlay",
+                                                     "ignore"};
+    static const std::vector<std::string> events = {"move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold", "stick", "trigger", "gesture"};
     Matrix m;
     m.release = top.value(QStringLiteral("release")).toInt();
     m.device = str(top.value(QStringLiteral("device")));
@@ -179,6 +182,15 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, bool pieOpen, bool co
             if (i.held) {
                 m_heldSummon = key;
             }
+        } else if (b.intent == "aim" && e.event == "stick") {
+            // A stick gives a direction, not a point: clockwise from 12.
+            i.kind = IntentKind::AimAngle;
+            i.x = i.y = 0;
+            i.amount = std::min(1.0, std::hypot(e.x, e.y));
+            i.angle = i.amount > 0 ? std::atan2(e.x, -e.y) * 180 / std::numbers::pi : 0;
+            if (i.angle < 0) {
+                i.angle += 360;
+            }
         } else if (b.intent == "aim") {
             i.kind = IntentKind::Aim;
         } else if (b.intent == "press") {
@@ -210,6 +222,14 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, bool pieOpen, bool co
         } else if (b.intent == "jump") {
             i.kind = IntentKind::Jump;
             i.delta = b.delta != 0 ? b.delta : 1;
+        } else if (b.intent == "step2") {
+            i.kind = IntentKind::Step2;
+            i.delta = b.delta != 0 ? b.delta : 1;
+        } else if (b.intent == "pull") {
+            i.kind = IntentKind::Pull;
+            i.amount = std::clamp(e.amount, 0.0, 1.0);
+        } else if (b.intent == "overlay") {
+            i.kind = IntentKind::Overlay;
         }
         out.push_back(i);
         return out; // The first matching binding wins.

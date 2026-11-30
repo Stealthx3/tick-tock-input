@@ -7,14 +7,19 @@
 // controller (org.ticktock.pieengine's PieController, used through its
 // QObject interface so this module needs no link to the engine), or to
 // tick-tock-controls' ControlHost, which takes the same calls and passes them
-// to the pie or to the control open in its place. Turn, twist and jump reach
-// only a controller that has them.
+// to the pie or to the control open in its place. Turn, twist, jump, aim,
+// pull and step2 reach only a controller that has them (a controller without
+// step2 gets a step).
+// Qt has no gamepad input: a gamepad source (release 2, or a test) reports
+// buttons, sticks and triggers through gamepadButton, gamepadStick and
+// gamepadTrigger, as the controller row of the matrix names them.
 // While a pie is open it accepts everything, so no other application
 // receives the input (rule 1.11).
 
 #pragma once
 
 #include <QBasicTimer>
+#include <QHash>
 #include <QPointer>
 #include <QQuickItem>
 #include <qqmlregistration.h>
@@ -53,6 +58,16 @@ public:
     /// Learn the pointer position again: call when the pie surface is shown.
     Q_INVOKABLE void resetPointer();
 
+    /// A gamepad button ("A", "B", "DpadUp", "DpadLeft", ...) went down or up.
+    Q_INVOKABLE void gamepadButton(const QString &button, bool pressed);
+    /// A stick ("left" or "right") moved: x from -1 (left) to 1 (right), y
+    /// from -1 (up) to 1 (down). Inside the dead zone it reads as centered.
+    Q_INVOKABLE void gamepadStick(const QString &stick, qreal x, qreal y);
+    /// An analog trigger ("left" or "right") at `amount`, 0 (let go) to 1.
+    Q_INVOKABLE void gamepadTrigger(const QString &trigger, qreal amount);
+    /// A touchpad gesture the compositor recognised, such as "pinch-out-4".
+    Q_INVOKABLE void gesture(const QString &name);
+
 Q_SIGNALS:
     void controllerChanged();
     void matrixChanged();
@@ -63,6 +78,10 @@ Q_SIGNALS:
     /// The first pointer position the surface learned after it was shown
     /// (the check-first question: where the pointer is when Meta is pressed).
     void pointerSeen(qreal x, qreal y);
+    /// The overlay intent (rule 5.7): open or close the widget overlay on the
+    /// screen in use. In a session the KWin script (src/host/overlaygesture)
+    /// does this itself; the signal serves a host that reports gestures here.
+    void overlayRequested();
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;
@@ -107,4 +126,6 @@ private:
     qreal m_touchAngle = 0;
     qreal m_touchDistance = 0;
     qreal m_touchPinch = 0;
+    QHash<QString, QPointF> m_sticks; ///< The last position reported per stick.
+    QHash<QString, qreal> m_triggers; ///< The last amount reported per trigger.
 };

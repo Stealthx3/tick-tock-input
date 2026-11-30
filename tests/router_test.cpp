@@ -35,7 +35,7 @@ QString kinds(const std::vector<Intent> &intents)
 {
     QStringList s;
     for (const Intent &i : intents) {
-        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode"};
+        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay"};
         s << QString::fromLatin1(names[int(i.kind)]);
     }
     return s.join(QLatin1Char(','));
@@ -51,14 +51,15 @@ private Q_SLOTS:
     {
         const Matrix m = desktop();
         QCOMPARE(m.release, 1);
-        QCOMPARE(m.rows.size(), 5u);
+        QCOMPARE(m.rows.size(), 6u);
         QCOMPARE(int(m.row("mouse")->mode), int(PieMode::NodeChain));
         QCOMPARE(int(m.row("touchpad")->mode), int(PieMode::NodeChain));
         QCOMPARE(int(m.row("keyboard")->mode), int(PieMode::ChildRing));
         QCOMPARE(int(m.row("pen")->mode), int(PieMode::NodeChain));
         QCOMPARE(int(m.row("touch-screen")->mode), int(PieMode::NodeChain));
         QVERIFY(m.row("touch-screen")->modeIsGuess);
-        QVERIFY(!m.row("controller")); // release 2 (plan section 2)
+        // Release 2's row, so far with only what open controls need (version 3).
+        QCOMPARE(int(m.row("controller")->mode), int(PieMode::ChildRing));
     }
 
     void table_data()
@@ -173,12 +174,88 @@ private Q_SLOTS:
         QCOMPARE(i.delta, 1);
         QCOMPARE(one(ev("keyboard", "key", "Up"), false).delta, -1); // on a pie, Up steps counterclockwise
         QCOMPARE(one(ev("keyboard", "key", "Down"), true).delta, -1);
-        QCOMPARE(one(ev("keyboard", "key", "Right"), true).delta, 1);
+        QCOMPARE(int(one(ev("keyboard", "key", "Right"), true).kind), int(IntentKind::Step2)); // version 3
         i = one(ev("keyboard", "key", "PgDown"), true);
         QCOMPARE(int(i.kind), int(IntentKind::Jump));
         QCOMPARE(i.delta, -1);
         QCOMPARE(int(one(ev("keyboard", "key", "Esc"), true).kind), int(IntentKind::Back));
         QVERIFY(r.handle(ev("keyboard", "key", "PgUp"), true, false).empty() || r.handle(ev("keyboard", "key", "PgUp"), true, false).back().kind != IntentKind::Jump);
+    }
+
+    // Version 3 (proposed by tick-tock-controls): a stick's direction, an
+    // analog trigger and a control's second axis, all while a control is open.
+    void controlsVersion3()
+    {
+        InputRouter r(desktop());
+        // Left and Right step the second axis of an open control, the ring of a pie.
+        auto out = r.handle(ev("keyboard", "key", "Right"), true, true);
+        QCOMPARE(kinds(out), QStringLiteral("SetMode,Step2"));
+        QCOMPARE(out.back().delta, 1);
+        out = r.handle(ev("keyboard", "key", "Left"), true, true);
+        QCOMPARE(kinds(out), QStringLiteral("Step2"));
+        QCOMPARE(out.back().delta, -1);
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Left"), true, false)), QStringLiteral("Step"));
+
+        // The left stick: clockwise from 12, tilt 0 to 1; the controller's
+        // first use switches to child rings (rule 1.9).
+        out = r.handle(ev("controller", "stick", "left", 1, 0), true, true);
+        QCOMPARE(kinds(out), QStringLiteral("SetMode,AimAngle"));
+        QCOMPARE(int(out.front().mode), int(PieMode::ChildRing));
+        QCOMPARE(out.back().angle, 90.0);
+        QCOMPARE(out.back().amount, 1.0);
+        out = r.handle(ev("controller", "stick", "left", 0, -0.5), true, true);
+        QCOMPARE(out.back().angle, 0.0);
+        QCOMPARE(out.back().amount, 0.5);
+        out = r.handle(ev("controller", "stick", "left", 0, 0.25), true, true);
+        QCOMPARE(out.back().angle, 180.0);
+        out = r.handle(ev("controller", "stick", "left", -1, -1), true, true);
+        QCOMPARE(out.back().angle, 315.0);
+        QCOMPARE(out.back().amount, 1.0); // a square stick's corner is still full tilt
+        out = r.handle(ev("controller", "stick", "left", 0, 0), true, true);
+        QCOMPARE(kinds(out), QStringLiteral("AimAngle")); // back to center: tilt 0
+        QCOMPARE(out.back().amount, 0.0);
+        QVERIFY(r.handle(ev("controller", "stick", "left", 1, 0), true, false).empty()); // on a pie: release 2
+        QVERIFY(r.handle(ev("controller", "stick", "right", 1, 0), true, true).empty());
+
+        // The right trigger pulls.
+        out = r.handle(ev("controller", "trigger", "right", 0, 0, 0.7), true, true);
+        QCOMPARE(kinds(out), QStringLiteral("Pull"));
+        QCOMPARE(out.back().amount, 0.7);
+        QCOMPARE(r.handle(ev("controller", "trigger", "right", 0, 0, 1.5), true, true).back().amount, 1.0);
+        QCOMPARE(r.handle(ev("controller", "trigger", "right", 0, 0, 0), true, true).back().amount, 0.0); // let go
+        QVERIFY(r.handle(ev("controller", "trigger", "left", 0, 0, 1), true, true).empty());
+
+        // The D-pad: up and down step, left and right the second axis; B back.
+        QCOMPARE(r.handle(ev("controller", "press", "DpadUp"), true, true).back().delta, 1);
+        QCOMPARE(int(r.handle(ev("controller", "press", "DpadLeft"), true, true).back().kind), int(IntentKind::Step2));
+        QCOMPARE(kinds(r.handle(ev("controller", "press", "B"), true, true)), QStringLiteral("Back"));
+        // On a pie: the D-pad steps around the ring, A selects, B goes back.
+        QCOMPARE(kinds(r.handle(ev("controller", "press", "DpadLeft"), true, false)), QStringLiteral("Step"));
+        QCOMPARE(r.handle(ev("controller", "press", "DpadUp"), true, false).back().delta, -1);
+        QCOMPARE(kinds(r.handle(ev("controller", "press", "A"), true, false)), QStringLiteral("Select"));
+        QVERIFY(r.handle(ev("controller", "press", "A"), false, false).empty()); // summons are release 2
+    }
+
+    // Rule 5.7: a four-finger pinch out opens the widget overlay, pie or not.
+    void overlayIsGlobal()
+    {
+        InputRouter r(desktop());
+        QCOMPARE(kinds(r.handle(ev("touchpad", "gesture", "pinch-out-4"), false)), QStringLiteral("Overlay"));
+        QCOMPARE(kinds(r.handle(ev("touchpad", "gesture", "pinch-out-4"), true)), QStringLiteral("Overlay"));
+        QCOMPARE(r.activeInput(), std::string("mouse")); // like Esc, it switches no mode
+        QVERIFY(r.handle(ev("touchpad", "gesture", "pinch-in-4"), false).empty());
+    }
+
+    // Version 2 documents are still read; a newer version is refused.
+    void versions()
+    {
+        const char *v2 = R"({"format":"org.ticktock.input-matrix","version":2,"rows":[{"input":"keyboard","mode":"child-ring",
+            "bindings":[{"event":"key","control":"Right","when":"control","intent":"step","delta":1}]}]})";
+        const MatrixReadResult r2 = readMatrix(v2);
+        QVERIFY(r2.matrix);
+        InputRouter router(*r2.matrix, "keyboard");
+        QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true, true)), QStringLiteral("Step"));
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":4,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
     }
 
     void changingTheMatrixIsADataEdit()

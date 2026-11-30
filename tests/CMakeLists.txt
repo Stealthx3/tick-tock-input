@@ -14,6 +14,19 @@ ecm_add_test(router_test.cpp
     LINK_LIBRARIES TickTock::InputCore Qt6::Test)
 target_compile_definitions(tick-tock-input.core.router PRIVATE MATRIX_FILE="${PROJECT_SOURCE_DIR}/data/desktop-release1.json")
 
+# The renderer applies intents to a controller by name (matrix format 3):
+# PieInputArea from the built QML module, with mock controllers.
+if(TICKTOCK_BUILD_RENDERER)
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Qml Quick)
+    ecm_add_test(pieinputarea_test.cpp
+        TEST_NAME tick-tock-input.renderer.pieinputarea
+        LINK_LIBRARIES Qt6::Qml Qt6::Quick Qt6::Test)
+    target_compile_definitions(tick-tock-input.renderer.pieinputarea PRIVATE MATRIX_FILE="${PROJECT_SOURCE_DIR}/data/desktop-release1.json")
+    add_dependencies(tick-tock-input.renderer.pieinputarea TickTockInputQml)
+    set_tests_properties(tick-tock-input.renderer.pieinputarea PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/bin")
+endif()
+
 # Milestone M1's exit check, end to end (tests/e2e/test-first-test.sh). Needs
 # the host layer, KWin, and the engine's QML module in the same build (the
 # tick-tock-shell integration build) or at TICKTOCK_PIEENGINE_QML_DIR.

@@ -24,11 +24,11 @@ enum class PieMode { NodeChain, ChildRing };
 /// follow docs/matrix-data.md.
 struct RawEvent {
     std::string device;
-    std::string event; ///< "move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold"
-    std::string control; ///< Button, key combination or gesture: "left", "right", "barrel", "Meta", "Ctrl+X", ...
-    double x = 0; ///< Pointer position on the pie's screen, for pointer events.
-    double y = 0;
-    double amount = 0; ///< Scroll notches or pinch steps (positive grows); for "rotate", degrees clockwise.
+    std::string event; ///< "move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold", "stick", "trigger", "gesture"
+    std::string control; ///< Button, key combination or gesture: "left", "right", "barrel", "Meta", "Ctrl+X", "A", "pinch-out-4", ...
+    double x = 0; ///< Pointer position on the pie's screen, for pointer events; for "stick", the axis from -1 (left) to 1 (right).
+    double y = 0; ///< For "stick", the axis from -1 (up) to 1 (down).
+    double amount = 0; ///< Scroll notches or pinch steps (positive grows); for "rotate", degrees clockwise; for "trigger", 0 to 1.
 };
 
 enum class IntentKind {
@@ -46,6 +46,10 @@ enum class IntentKind {
     Twist, ///< Turn the open control by `amount` degrees, clockwise positive (two-finger twist, rule 2.9).
     Jump, ///< A large step of the open control, `delta` +1 or -1 (Page Up and Page Down, plate p. 38).
     SetMode, ///< The active input changed (`mode`).
+    AimAngle, ///< A stick's direction: `angle` 0 to 360 degrees clockwise from 12, `amount` the tilt 0 to 1 (version 3).
+    Pull, ///< An analog trigger, `amount` 0 to 1 (pull past the rim; version 3).
+    Step2, ///< A step on an open control's second axis, `delta` +1 or -1 (version 3).
+    Overlay, ///< Open or close the widget overlay on the screen in use (rule 5.7; version 3).
 };
 
 struct Intent {
@@ -53,7 +57,8 @@ struct Intent {
     double x = 0;
     double y = 0;
     int delta = 0;
-    double amount = 0; ///< Turn and Twist.
+    double amount = 0; ///< Turn and Twist; AimAngle's tilt; Pull.
+    double angle = 0; ///< AimAngle.
     std::string text;
     PieMode mode = PieMode::NodeChain;
     bool held = false; ///< Summons: the summoning press is still held.
@@ -67,8 +72,8 @@ struct Binding {
     std::string event;
     std::string control; ///< Empty matches any; "Ctrl+*" matches any Ctrl combination.
     When when = When::Any;
-    std::string intent; ///< "summon-home", "summon-context", "aim", "press", "release", "step", "select", "back", "zoom", "quick-select", "turn", "twist", "jump", "ignore"
-    int delta = 0; ///< For "step", "zoom" and "jump" with a fixed amount (0: from the event).
+    std::string intent; ///< "summon-home", "summon-context", "aim", "press", "release", "step", "select", "back", "zoom", "quick-select", "turn", "twist", "jump", "pull", "step2", "overlay", "ignore"
+    int delta = 0; ///< For "step", "zoom", "jump" and "step2" with a fixed amount (0: from the event).
     bool activates = false; ///< Using this binding makes its row the active input.
     std::string note; ///< What the matrix says, or "GUESS: ...".
 };
@@ -91,7 +96,7 @@ struct Matrix {
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";
-inline constexpr int MatrixFormatVersion = 2;
+inline constexpr int MatrixFormatVersion = 3;
 
 struct MatrixReadResult {
     std::optional<Matrix> matrix;

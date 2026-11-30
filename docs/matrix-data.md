@@ -2,11 +2,19 @@
 
 **Shared interface, owned by tick-tock-input.** The device and input matrix (design document: `tick-tock-shell/docs/design/device-input-matrix.md`, revision 95) says, for every device and input, which pie mode it uses and how it summons, aims, selects and goes back. This project keeps the matrix's rows as data, so a change to the matrix is an edit to a data file, not to code (README, "Done when"). Changes to the format go through a pull request reviewed by tick-tock-shell. Changes to the *rows* follow the design document: the data never settles a design question on its own.
 
-Format version: **2** (milestone M3: controls). Version 1 documents are still read. Code: `src/core/input.h` (`readMatrix`, `InputRouter`). Data: `data/desktop-release1.json`, the five desktop rows of release 1 (mouse, touchpad, keyboard only, pen, touch screen; plan section 2). The controller row is release 2.
+Format version: **3** (controls' second axis, stick and trigger; the overlay gesture). Version 1 and 2 documents are still read. Code: `src/core/input.h` (`readMatrix`, `InputRouter`). Data: `data/desktop-release1.json`, the five desktop rows of release 1 (mouse, touchpad, keyboard only, pen, touch screen; plan section 2) and, since version 3, a first part of release 2's controller row: what an open control needs (the left stick, the right trigger, the D-pad, B), and the D-pad, A and B on an open pie. The controller's summons, its stick on a pie and its triggers' zoom come with release 2.
+
+| Version | Adds | Read by |
+|---|---|---|
+| 1 | The five desktop rows of release 1 | every reader |
+| 2 | `when: control`; the `rotate` event; `turn`, `twist`, `jump` | readers of 2 and later |
+| 3 | The `stick`, `trigger` and `gesture` events; `aim` from a stick, `pull`, `step2`, `overlay`; the controller row (part) | readers of 3 and later |
+
+A reader refuses a newer version than its own, so an older build fails with "unsupported matrix version" instead of misreading new names.
 
 ## How it is used
 
-The host turns each device event into a raw event (`RawEvent`: the input it came from, an event and a control), and the `InputRouter` looks it up in the row for that input. The first binding that matches gives the intent the engine receives (summon, aim, press, release, step, select, back, zoom, quick-select). Input no binding matches is dropped while a pie is open (rule 1.11).
+The host turns each device event into a raw event (`RawEvent`: the input it came from, an event and a control), and the `InputRouter` looks it up in the row for that input. The first binding that matches gives the intent the engine receives (summon, aim, press, release, step, select, back, zoom, quick-select), or the control open in the pie's place (turn, twist, jump, aim, pull, step2), or the shell (overlay). Input no binding matches is dropped while a pie is open (rule 1.11).
 
 **Active input and mode.** A binding marked `"activates": true` makes its row the active input. When the active row changes, the router first emits a mode change, so the pie switches between node chain and child ring the moment the input changes (rule 1.9; artbook p. 19). Keys such as Esc, Enter or a quick-select do not activate the keyboard row, so pressing Esc while using the mouse keeps the node chain; stepping with the arrow keys does. A pointer report at the position the pointer already had is not motion and is dropped: Qt Quick re-sends hover events at a still pointer whenever the scene changes under it (every aimed slice redraws), and the pie opens where the pointer is, so otherwise the keyboard's aim and mode would be lost after every arrow key.
 
@@ -17,7 +25,7 @@ The host turns each device event into a raw event (`RawEvent`: the input it came
 ```json
 {
   "format": "org.ticktock.input-matrix",
-  "version": 2,
+  "version": 3,
   "device": "desktop",
   "release": 1,
   "source": "where the rows come from",
@@ -37,13 +45,13 @@ The host turns each device event into a raw event (`RawEvent`: the input it came
 
 | Field | Meaning |
 |---|---|
-| `input` | The row: `mouse`, `touchpad`, `keyboard`, `pen`, `touch-screen` (later `controller`, ...). Raw events name the row they come from. |
+| `input` | The row: `mouse`, `touchpad`, `keyboard`, `pen`, `touch-screen`, `controller` (version 3, part of release 2's row). Raw events name the row they come from. |
 | `mode` | `node-chain` or `child-ring`. `modeIsGuess` marks a mode the matrix itself calls a guess (the desktop touch screen). |
-| `bindings[].event` | `move`, `press`, `release`, `key` (a key or combination), `key-tap` (a modifier tapped alone, such as Meta, which KWin delivers), `scroll`, `pinch`, `rotate` (a two-finger twist: `amount` in degrees, clockwise positive; version 2), `hold` (press and hold). |
-| `bindings[].control` | The button (`left`, `right`, `tip`, `barrel`), key or combination as Qt writes it (`Esc`, `Shift+F10`, `Ctrl+X`), or a modifier held while scrolling (`Ctrl`). Empty matches any. `Ctrl+*`, `Alt+*` and `Meta+*` match any combination with that modifier. |
+| `bindings[].event` | `move`, `press`, `release`, `key` (a key or combination), `key-tap` (a modifier tapped alone, such as Meta, which KWin delivers), `scroll`, `pinch`, `rotate` (a two-finger twist: `amount` in degrees, clockwise positive; version 2), `hold` (press and hold). Version 3: `stick` (a gamepad stick: `x` from -1 left to 1 right, `y` from -1 up to 1 down, inside the dead zone 0 and 0), `trigger` (an analog trigger: `amount` from 0, let go, to 1), `gesture` (a gesture the compositor recognises, such as `pinch-out-4`). |
+| `bindings[].control` | The button (`left`, `right`, `tip`, `barrel`; on a controller `A`, `B`, `X`, `Y`, `DpadUp`, `DpadDown`, `DpadLeft`, `DpadRight`, ...), the stick or trigger (`left`, `right`), the gesture (`pinch-out-4`), key or combination as Qt writes it (`Esc`, `Shift+F10`, `Ctrl+X`), or a modifier held while scrolling (`Ctrl`). Empty matches any. `Ctrl+*`, `Alt+*` and `Meta+*` match any combination with that modifier. |
 | `bindings[].when` | `open`, `closed` or `any` (default): whether a pie must be open. `control` (version 2): only while a control is open in the pie's place (rule 2.7), such as the dial or the reel; `open` matches then too, so put `control` bindings first. |
-| `bindings[].intent` | `summon-home`, `summon-context`, `aim`, `press`, `release`, `step`, `select`, `back`, `zoom`, `quick-select`, `turn` (turn an open control by the event's scroll notches), `twist` (by its degrees), `jump` (a large step of an open control, `delta` +1 or -1), or `ignore` (hold it without acting). Turn, twist and jump reach only a controller that has them (tick-tock-controls' `ControlHost`). |
-| `bindings[].delta` | For `step`, `zoom` and `jump`: a fixed amount. Without it, zoom takes the sign of the scroll or pinch. |
+| `bindings[].intent` | `summon-home`, `summon-context`, `aim`, `press`, `release`, `step`, `select`, `back`, `zoom`, `quick-select`, `turn` (turn an open control by the event's scroll notches), `twist` (by its degrees), `jump` (a large step of an open control, `delta` +1 or -1), or `ignore` (hold it without acting). Version 3: `aim` from a `stick` event gives a direction instead of a point (`angle` 0 to 360 degrees clockwise from 12, and a tilt 0 to 1; the color wheel's hue and saturation); `pull` (an analog trigger's `amount`, 0 to 1: pull past the rim); `step2` (a step on an open control's second axis, `delta` +1 or -1: the hub pad; a control with one axis takes it as a step); `overlay` (open or close the widget overlay on the screen in use, rule 5.7, whether a pie is open or not). Turn, twist, jump, aim from a stick, pull and step2 reach only a controller that has them (tick-tock-controls' `ControlHost`), except that a controller without `step2` gets a step. |
+| `bindings[].delta` | For `step`, `zoom`, `jump` and `step2`: a fixed amount. Without it, zoom takes the sign of the scroll or pinch. |
 | `bindings[].activates` | Using this binding makes its row the active input. |
 | `bindings[].note` | What the matrix says, or `GUESS:`, `PLACEHOLDER:` or `interpretation` when the data fills a gap. |
 
@@ -54,7 +62,9 @@ Versions: a newer `version` is refused. Within a version, unknown keys are ignor
 These are marked in `desktop-release1.json` and listed in `docs/status.md`:
 
 - **Arrow keys:** Right and Down step clockwise, Left and Up counterclockwise (guess; the matrix says only "arrow keys step around the ring").
-- **Keys on an open control:** Up raises and Down lowers the value, Right and Left as on the pie (clockwise raises); Page Up raises by a jump, Page Down lowers (guesses; the plate says only "arrow keys step; Page Up and Page Down jump").
+- **Keys on an open control:** Up raises and Down lowers the value; Right raises and Left lowers the second axis (`step2`, version 3; a one-axis control steps); Page Up raises by a jump, Page Down lowers (guesses; the plate says only "arrow keys step; Page Up and Page Down jump").
+- **Controller on an open control** (version 3): the left stick aims, the right trigger pulls, D-pad up and down step (up raises), left and right step the second axis (right raises), B goes back (D-pad directions are guesses; rule 2.10 says left and right step one tick). On an open pie the D-pad steps as the arrow keys do (guess), A selects, B goes back. Over a control the right trigger pulls instead of zooming (interpretation of rule 1.15). The stick's dead zone (15%) is a placeholder in `PieInputArea`.
+- **The four-finger pinch out** (version 3) is recognised by KWin, not by the router: the KWin script `src/host/overlaygesture` binds it, and the touchpad row's `gesture` line documents that binding. Changing it is a data edit and a script edit, an exception to "a matrix change is a data edit" (open point).
 - **Two-finger scroll on a touchpad** turns an open control like the wheel (interpretation; the plates name the wheel, one finger and a twist).
 - **Two fingers on a touch screen**: the stroke the first finger began is dropped, not released, so it chooses nothing; an open control's own drag ends (interpretation).
 - **Meta at the focused item** (keyboard row): the pie opens at the pointer until the focus position is known (placeholder).
@@ -69,3 +79,4 @@ These are marked in `desktop-release1.json` and listed in `docs/status.md`:
 |---|---|---|
 | 1 | 2026-11-29 | First version (milestone M1): the five desktop rows of release 1. |
 | 2 | 2026-11-29 | Controls (milestone M3, proposed by tick-tock-controls): `when: control`; the `rotate` event; the `turn`, `twist` and `jump` intents. Rows: the wheel and a touchpad's two-finger scroll turn an open control; two fingers twist it on a touchpad or touch screen; Up and Down raise and lower it, Page Up and Page Down jump (guesses). A version 1 reader refuses version 2 instead of failing on the new names. |
+| 3 | 2026-11-30 | Controls' stick, trigger and second axis (proposed by tick-tock-controls) and the overlay gesture (rule 5.7, for tick-tock-table): the `stick`, `trigger` and `gesture` events; `aim` from a stick, `pull`, `step2` and `overlay`. Rows: Right and Left on an open control send `step2` instead of `step`; the touchpad's four-finger pinch out is `overlay`; the controller row's first part (the left stick aims and the right trigger pulls an open control, the D-pad steps, A selects, B goes back). |

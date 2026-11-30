@@ -10,6 +10,7 @@
 #include <QPointingDevice>
 #include <QStandardPaths>
 
+#include <algorithm>
 #include <cmath>
 
 using namespace ticktock::input;
@@ -24,6 +25,9 @@ namespace
 // design documents set no value.
 constexpr int holdMs = 500;
 constexpr qreal holdSlop = 12;
+// PLACEHOLDER: a stick tilted less than this reads as centered. Common
+// gamepad dead zones are 10 to 20%; no design document sets one.
+constexpr qreal stickDeadZone = 0.15;
 
 QString defaultMatrixPath()
 {
@@ -147,6 +151,10 @@ void PieInputArea::apply(const Intent &i)
         Q_EMIT summonRequested(i.kind == IntentKind::SummonHome ? QStringLiteral("home") : QStringLiteral("context"), i.x, i.y, i.held, mode);
         return;
     }
+    if (i.kind == IntentKind::Overlay) {
+        Q_EMIT overlayRequested();
+        return;
+    }
     QObject *c = m_controller;
     if (!c) {
         return;
@@ -196,6 +204,25 @@ void PieInputArea::apply(const Intent &i)
             QMetaObject::invokeMethod(c, "jump", Q_ARG(int, i.delta));
         }
         break;
+    case IntentKind::AimAngle:
+        if (controllerHas("aim(double,double)")) {
+            QMetaObject::invokeMethod(c, "aim", Q_ARG(qreal, i.angle), Q_ARG(qreal, i.amount));
+        }
+        break;
+    case IntentKind::Pull:
+        if (controllerHas("pull(double)")) {
+            QMetaObject::invokeMethod(c, "pull", Q_ARG(qreal, i.amount));
+        }
+        break;
+    case IntentKind::Step2:
+        // A controller with one axis takes the second axis as a step.
+        if (controllerHas("step2(int)")) {
+            QMetaObject::invokeMethod(c, "step2", Q_ARG(int, i.delta));
+        } else {
+            QMetaObject::invokeMethod(c, "step", Q_ARG(int, i.delta));
+        }
+        break;
+    case IntentKind::Overlay:
     case IntentKind::SummonHome:
     case IntentKind::SummonContext:
         break;
@@ -265,6 +292,43 @@ void PieInputArea::modifierTapped(const QString &key, qreal x, qreal y)
     // The pie opens where the pointer is: a report at that spot is not motion.
     m_lastPointer = QPointF(x, y);
     route({"keyboard", "key-tap", key.toStdString(), x, y, 0});
+}
+
+void PieInputArea::gamepadButton(const QString &button, bool pressed)
+{
+    route({"controller", pressed ? "press" : "release", button.toStdString(), 0, 0, 0});
+}
+
+void PieInputArea::gamepadStick(const QString &stick, qreal x, qreal y)
+{
+    QPointF p(x, y);
+    if (std::hypot(x, y) < stickDeadZone) {
+        p = QPointF();
+    }
+    // Only a change is input: a stick at rest reports nothing, and drifting
+    // inside the dead zone does not switch the active input (rule 1.9).
+    const auto last = m_sticks.constFind(stick);
+    if ((last == m_sticks.cend() && p.isNull()) || (last != m_sticks.cend() && *last == p)) {
+        return;
+    }
+    m_sticks.insert(stick, p);
+    route({"controller", "stick", stick.toStdString(), p.x(), p.y(), 0});
+}
+
+void PieInputArea::gamepadTrigger(const QString &trigger, qreal amount)
+{
+    amount = std::clamp(amount, qreal(0), qreal(1));
+    const auto last = m_triggers.constFind(trigger);
+    if ((last == m_triggers.cend() && amount == 0) || (last != m_triggers.cend() && *last == amount)) {
+        return;
+    }
+    m_triggers.insert(trigger, amount);
+    route({"controller", "trigger", trigger.toStdString(), 0, 0, amount});
+}
+
+void PieInputArea::gesture(const QString &name)
+{
+    route({"touchpad", "gesture", name.toStdString(), 0, 0, 0});
 }
 
 void PieInputArea::mousePressEvent(QMouseEvent *e)

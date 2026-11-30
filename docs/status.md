@@ -20,6 +20,16 @@ Branch `control-intents`. `when: control` matches only while a control is open i
 
 Open points it adds: keys on a control (Up raises, Page Up jumps up; guesses); a two-finger scroll turns like the wheel (interpretation); two fingers on a touch screen drop the stroke the first one began (interpretation); the touchpad twist's sign and units need a real touchpad.
 
+## Matrix format version 3: controls' stick, trigger and second axis; the overlay intent (in review)
+
+Branch `matrix-v3` (on top of `fake-input-keydown`). As tick-tock-controls proposed (its `docs/status.md`, Interface needs), all additive; version 1 and 2 documents still read (`docs/matrix-data.md` has the version table):
+
+- **Core**: the `stick`, `trigger` and `gesture` events; `aim` from a stick gives a direction (0 to 360° clockwise from 12) and a tilt (0 to 1); `pull` (0 to 1); `step2` (±1); a global `overlay`.
+- **Rows**: Right and Left on an open control now send `step2`; the touchpad's four-finger pinch out is `overlay` (documenting the KWin script's binding, next PR); a first part of release 2's controller row: on an open control the left stick aims, the right trigger pulls, the D-pad steps (left and right on the second axis), B goes back; on an open pie the D-pad steps, A selects, B goes back.
+- **`PieInputArea`**: `gamepadButton`, `gamepadStick` (with a placeholder 15% dead zone; only changes are input) and `gamepadTrigger` for a gamepad source, and `gesture`; it calls `aim(angle, tilt)`, `pull(amount)` and `step2(delta)` on a controller that has them (a controller without `step2` gets `step`, so the dial and reel work before ControlHost has it), and emits `overlayRequested()`.
+- **Tests**: `core.router` (`controlsVersion3`, `overlayIsGlobal`, `versions`); new `renderer.pieinputarea`, which loads `PieInputArea` from the built module and drives mock controllers (ControlHost-like and a plain pie). Passes in the lab: Plasma-free, Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04), e2e included.
+- **No fake gamepad end to end**: `/dev/uinput` is root-only in the lab guest and missing in the containers (and in CI). Qt has no gamepad input, and no gamepad source reads real devices yet: it is release 2's (open point 12).
+
 ## Fake input: keydown and keyup (in review)
 
 Branch `fake-input-keydown`. `ticktock-fake-input` gains `keydown K` and `keyup K`, so end-to-end tests can hold a chord such as Meta+Space (asked for by the Timepiece and the Table, which carry TEMPORARY copies of the driver until this merges; tick-tock-shell's Follow-ups). The first test now taps Meta as `keydown 125`, a pause, `keyup 125`. Passes in the lab on Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04).
@@ -41,7 +51,12 @@ Branch `fake-input-keydown`. `ticktock-fake-input` gains `keydown K` and `keyup 
 8. **The first-test app's window order** is most recently used first (placeholder; the window pie's order belongs to tick-tock-windows).
 9. **Check first** items from the README (a global three-finger press; reassigning KWin's touchpad gestures) are not started; they need real hardware.
 
+10. **Controller row, part** (version 3): D-pad directions on an open control and on a pie are guesses; the right trigger pulls over a control instead of zooming (interpretation of rule 1.15); the stick's 15% dead zone is a placeholder. The controller's summons, its stick on a pie (needs an angle aim in the pie engine) and its triggers' zoom are release 2.
+11. **The four-finger pinch is in a KWin script**, so changing it is a script edit as well as a data edit.
+12. **Gamepad source**: nothing reads a real gamepad yet (Qt has none; evdev or SDL in release 2). A uinput fake gamepad for end-to-end tests needs `/dev/uinput` in the lab guest and containers (tick-tock-shell's provisioning).
+
 ## Interface needs
 
-- The matrix data is now a shared interface (format version 1). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
+- The matrix data is a shared interface (format version 3, in review). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
+- From tick-tock-controls: `ControlHost.aim(angle, tilt)`, `pull(amount)` and `step2(delta)`, called by name (proposed there).
 - From tick-tock-pie-engine: `PieController`'s invokable methods (`pointerMoved`, `pointerPressed`, `pointerReleased`, `step`, `select`, `back`, `zoomBy`, `quickSelect`) and its `mode` and `open` properties, used by name.

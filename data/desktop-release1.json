@@ -1,9 +1,9 @@
 {
   "format": "org.ticktock.input-matrix",
-  "version": 2,
+  "version": 3,
   "device": "desktop",
   "release": 1,
-  "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), desktop rows in release 1 (plan section 2); artbook rules 1.2, 1.4, 1.11, 1.12, 1.15",
+  "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), desktop rows in release 1 (plan section 2); artbook rules 1.2, 1.4, 1.11, 1.12, 1.15, 2.7, 2.9, 2.10, 5.7; the controller row is release 2, with only what open controls need now",
   "rows": [
     {
       "input": "mouse",
@@ -37,7 +37,8 @@
         { "event": "release", "control": "left", "when": "open", "intent": "release", "note": "Release, or tap; tap a parent node" },
         { "event": "pinch", "when": "open", "intent": "zoom", "note": "A pinch (rule 1.15)" },
         { "event": "rotate", "when": "control", "intent": "twist", "note": "Two fingers twist an open control, anywhere on the pie (rule 2.9; plate p. 38)" },
-        { "event": "scroll", "when": "control", "intent": "turn", "note": "Two-finger scroll turns an open control as the wheel does (interpretation: the plates name the wheel, one finger and a twist)" }
+        { "event": "scroll", "when": "control", "intent": "turn", "note": "Two-finger scroll turns an open control as the wheel does (interpretation: the plates name the wheel, one finger and a twist)" },
+        { "event": "gesture", "control": "pinch-out-4", "intent": "overlay", "note": "A four-finger pinch out opens or closes the widget overlay, anywhere (rule 5.7). KWin recognises it: the KWin script src/host/overlaygesture binds it and calls the Table's Summon(\"\"), so this line documents the binding and a change here needs the script changed too (open point)" }
       ]
     },
     {
@@ -52,6 +53,8 @@
         { "event": "key", "control": "Down", "when": "control", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: on an open control, Down lowers the value" },
         { "event": "key", "control": "PgUp", "when": "control", "intent": "jump", "delta": 1, "activates": true, "note": "Page Up jumps (plate p. 38); GUESS: up raises" },
         { "event": "key", "control": "PgDown", "when": "control", "intent": "jump", "delta": -1, "activates": true, "note": "Page Down jumps (plate p. 38)" },
+        { "event": "key", "control": "Right", "when": "control", "intent": "step2", "delta": 1, "activates": true, "note": "Right and Left step an open control's second axis, such as the hub pad's (proposed by tick-tock-controls); a one-axis control takes it as a step. GUESS: Right raises" },
+        { "event": "key", "control": "Left", "when": "control", "intent": "step2", "delta": -1, "activates": true, "note": "GUESS: Left lowers the second axis" },
         { "event": "key", "control": "Right", "when": "open", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: Right and Down step clockwise" },
         { "event": "key", "control": "Down", "when": "open", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: Right and Down step clockwise" },
         { "event": "key", "control": "Left", "when": "open", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: Left and Up step counterclockwise" },
@@ -96,6 +99,28 @@
         { "event": "release", "when": "open", "intent": "release", "note": "Lift; tap a parent node; a tap on the hub goes home" },
         { "event": "pinch", "when": "open", "intent": "zoom", "note": "A pinch (rule 1.15)" },
         { "event": "rotate", "when": "control", "intent": "twist", "note": "Two fingers twist an open control, anywhere on the pie (rule 2.9; plate p. 38)" }
+      ]
+    },
+    {
+      "input": "controller",
+      "mode": "child-ring",
+      "source": "Desktop · Controller (release 2). Only what an open control needs, and stepping, A and B on an open pie; summons (hold Guide or Menu for 2 s), the stick on a pie and the triggers' zoom come with release 2",
+      "bindings": [
+        { "event": "stick", "control": "left", "when": "control", "intent": "aim", "activates": true, "note": "The left stick tilted gives an open control a direction and a tilt, such as the color wheel's hue and saturation (motion studies, gamepad row; rotating it turns a dial, rule 2.10)" },
+        { "event": "trigger", "control": "right", "when": "control", "intent": "pull", "activates": true, "note": "The right trigger pulls past the rim to the notch; easing back unlocks, letting go releases (motion studies, gamepad row). Over a control it pulls instead of zooming (rule 1.15: interpretation)" },
+        { "event": "press", "control": "DpadUp", "when": "control", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: D-pad up raises an open control, as the Up key does" },
+        { "event": "press", "control": "DpadDown", "when": "control", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: D-pad down lowers it" },
+        { "event": "press", "control": "DpadRight", "when": "control", "intent": "step2", "delta": 1, "activates": true, "note": "D-pad left and right step one tick (rule 2.10); on the hub pad, its second axis. GUESS: right raises" },
+        { "event": "press", "control": "DpadLeft", "when": "control", "intent": "step2", "delta": -1, "activates": true, "note": "D-pad left steps one tick down (rule 2.10)" },
+        { "event": "press", "control": "B", "when": "control", "intent": "back", "activates": true, "note": "B returns from a control to its pie (matrix, Controls own the hub)" },
+        { "event": "press", "control": "DpadRight", "when": "open", "intent": "step", "delta": 1, "activates": true, "note": "The D-pad steps around the ring. GUESS: right and down clockwise, as the arrow keys" },
+        { "event": "press", "control": "DpadDown", "when": "open", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: as the arrow keys" },
+        { "event": "press", "control": "DpadLeft", "when": "open", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: as the arrow keys" },
+        { "event": "press", "control": "DpadUp", "when": "open", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: as the arrow keys" },
+        { "event": "press", "control": "A", "when": "open", "intent": "select", "activates": true, "note": "A" },
+        { "event": "press", "control": "B", "when": "open", "intent": "back", "activates": true, "note": "B leaves a ring, then closes" },
+        { "event": "stick", "when": "open", "intent": "ignore", "note": "PLACEHOLDER: the stick's angle on a pie (matrix) needs an angle aim in the pie engine; release 2" },
+        { "event": "trigger", "when": "open", "intent": "ignore", "note": "PLACEHOLDER: the triggers zoom (rule 1.15); release 2" }
       ]
     }
   ]
