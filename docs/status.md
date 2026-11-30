@@ -22,10 +22,11 @@ Open points it adds: keys on a control (Up raises, Page Up jumps up; guesses); a
 
 ## Matrix format version 3: controls' stick, trigger and second axis; the overlay intent (in review)
 
-Branch `matrix-v3` (on top of `fake-input-keydown`). As tick-tock-controls proposed (its `docs/status.md`, Interface needs), all additive; version 1 and 2 documents still read (`docs/matrix-data.md` has the version table):
+Branch `matrix-v3`. As tick-tock-controls proposed (its `docs/status.md`, Interface needs), all additive; version 1 and 2 documents still read (`docs/matrix-data.md` has the version table):
 
 - **Core**: the `stick`, `trigger` and `gesture` events; `aim` from a stick gives a direction (0 to 360° clockwise from 12) and a tilt (0 to 1); `pull` (0 to 1); `step2` (±1); a global `overlay`.
-- **Rows**: Right and Left on an open control now send `step2`; the touchpad's four-finger pinch out is `overlay` (documenting the KWin script's binding, next PR); a first part of release 2's controller row: on an open control the left stick aims, the right trigger pulls, the D-pad steps (left and right on the second axis), B goes back; on an open pie the D-pad steps, A selects, B goes back.
+- **Rows**: Right and Left on an open control now send `step2`; the touchpad's four-finger pinch out is `overlay` (documenting the KWin script's binding, #9).
+- **Release 2 draft of the controller row** (`data/controller-release2-draft.json`, as the integration session asked: release 1 leaves room for later rows without building them): on an open control the left stick aims, the right trigger pulls, the D-pad steps (left and right on the second axis), B goes back; on an open pie the D-pad steps, A selects, B goes back. No release 1 host loads it; `Matrix::addRows` and `PieInputArea.extraMatrixPaths` add it for tests and tick-tock-controls.
 - **`PieInputArea`**: `gamepadButton`, `gamepadStick` (with a placeholder 15% dead zone; only changes are input) and `gamepadTrigger` for a gamepad source, and `gesture`; it calls `aim(angle, tilt)`, `pull(amount)` and `step2(delta)` on a controller that has them (a controller without `step2` gets `step`, so the dial and reel work before ControlHost has it), and emits `overlayRequested()`.
 - **Tests**: `core.router` (`controlsVersion3`, `overlayIsGlobal`, `versions`); new `renderer.pieinputarea`, which loads `PieInputArea` from the built module and drives mock controllers (ControlHost-like and a plain pie). Passes in the lab: Plasma-free, Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04), e2e included.
 - **No fake gamepad end to end**: `/dev/uinput` is root-only in the lab guest and missing in the containers (and in CI). Qt has no gamepad input, and no gamepad source reads real devices yet: it is release 2's (open point 12).
@@ -51,7 +52,7 @@ Branch `fake-input-keydown`. `ticktock-fake-input` gains `keydown K` and `keyup 
 8. **The first-test app's window order** is most recently used first (placeholder; the window pie's order belongs to tick-tock-windows).
 9. **Check first** items from the README (a global three-finger press; reassigning KWin's touchpad gestures) are not started; they need real hardware.
 
-10. **Controller row, part** (version 3): D-pad directions on an open control and on a pie are guesses; the right trigger pulls over a control instead of zooming (interpretation of rule 1.15); the stick's 15% dead zone is a placeholder. The controller's summons, its stick on a pie (needs an angle aim in the pie engine) and its triggers' zoom are release 2.
+10. **Controller row, release 2 draft**: D-pad directions on an open control and on a pie are guesses; the right trigger pulls over a control instead of zooming (interpretation of rule 1.15); the stick's 15% dead zone is a placeholder. The controller's summons, its stick on a pie (needs an angle aim in the pie engine) and its triggers' zoom are release 2.
 11. **The four-finger pinch is in a KWin script**, so changing it is a script edit as well as a data edit.
 12. **Gamepad source**: nothing reads a real gamepad yet (Qt has none; evdev or SDL in release 2). A uinput fake gamepad for end-to-end tests needs `/dev/uinput` in the lab guest and containers (tick-tock-shell's provisioning).
 

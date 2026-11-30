@@ -82,6 +82,7 @@ class PieInputAreaTest : public QObject
             return {};
         }
         item->setProperty("matrixPath", QStringLiteral(MATRIX_FILE));
+        item->setProperty("extraMatrixPaths", QStringList{QStringLiteral(CONTROLLER_DRAFT_FILE)}); // the release 2 draft
         item->setProperty("controller", QVariant::fromValue(controller));
         return std::unique_ptr<QQuickItem>(item);
     }
@@ -152,6 +153,19 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(area.get(), "gamepadButton", Q_ARG(QString, QStringLiteral("DpadLeft")), Q_ARG(bool, true));
         QMetaObject::invokeMethod(area.get(), "gamepadButton", Q_ARG(QString, QStringLiteral("A")), Q_ARG(bool, true));
         QCOMPARE(pie.calls, QStringList({QStringLiteral("step -1"), QStringLiteral("select")}));
+    }
+
+    void releaseOneHasNoController()
+    {
+        // Without the draft, a gamepad is not an input (release 2).
+        MockControlHost host;
+        auto area = makeArea(&host);
+        QVERIFY(area);
+        area->setProperty("extraMatrixPaths", QStringList());
+        QMetaObject::invokeMethod(area.get(), "gamepadStick", Q_ARG(QString, QStringLiteral("left")), Q_ARG(qreal, 1), Q_ARG(qreal, 0));
+        QMetaObject::invokeMethod(area.get(), "gamepadButton", Q_ARG(QString, QStringLiteral("A")), Q_ARG(bool, true));
+        QCOMPARE(host.calls, QStringList());
+        QCOMPARE(area->property("activeInput").toString(), QStringLiteral("mouse"));
     }
 
     void overlayGesture()

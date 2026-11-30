@@ -93,6 +93,9 @@ struct Matrix {
     std::vector<MatrixRow> rows;
 
     const MatrixRow *row(const std::string &input) const;
+    /// Adds another document's rows, such as a draft row of a later release;
+    /// a row for an input this matrix already has replaces it.
+    void addRows(const Matrix &other);
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";

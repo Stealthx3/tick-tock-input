@@ -2,13 +2,13 @@
 
 **Shared interface, owned by tick-tock-input.** The device and input matrix (design document: `tick-tock-shell/docs/design/device-input-matrix.md`, revision 95) says, for every device and input, which pie mode it uses and how it summons, aims, selects and goes back. This project keeps the matrix's rows as data, so a change to the matrix is an edit to a data file, not to code (README, "Done when"). Changes to the format go through a pull request reviewed by tick-tock-shell. Changes to the *rows* follow the design document: the data never settles a design question on its own.
 
-Format version: **3** (controls' second axis, stick and trigger; the overlay gesture). Version 1 and 2 documents are still read. Code: `src/core/input.h` (`readMatrix`, `InputRouter`). Data: `data/desktop-release1.json`, the five desktop rows of release 1 (mouse, touchpad, keyboard only, pen, touch screen; plan section 2) and, since version 3, a first part of release 2's controller row: what an open control needs (the left stick, the right trigger, the D-pad, B), and the D-pad, A and B on an open pie. The controller's summons, its stick on a pie and its triggers' zoom come with release 2.
+Format version: **3** (controls' second axis, stick and trigger; the overlay gesture). Version 1 and 2 documents are still read. Code: `src/core/input.h` (`readMatrix`, `InputRouter`). Data: `data/desktop-release1.json`, the five desktop rows of release 1 (mouse, touchpad, keyboard only, pen, touch screen; plan section 2). The controller row is release 2: release 1 leaves room for it in the format (version 3) without building it (plan sections 4 and 9). A **release 2 draft** of it, `data/controller-release2-draft.json`, holds what an open control needs (the left stick, the right trigger, the D-pad, B) and the D-pad, A and B on an open pie. No release 1 host loads it; tests and tick-tock-controls add it explicitly (`Matrix::addRows`, `PieInputArea.extraMatrixPaths`). Its summons, stick on a pie and triggers' zoom are still to come.
 
 | Version | Adds | Read by |
 |---|---|---|
 | 1 | The five desktop rows of release 1 | every reader |
 | 2 | `when: control`; the `rotate` event; `turn`, `twist`, `jump` | readers of 2 and later |
-| 3 | The `stick`, `trigger` and `gesture` events; `aim` from a stick, `pull`, `step2`, `overlay`; the controller row (part) | readers of 3 and later |
+| 3 | The `stick`, `trigger` and `gesture` events; `aim` from a stick, `pull`, `step2`, `overlay` (the controller row itself is a release 2 draft in its own file) | readers of 3 and later |
 
 A reader refuses a newer version than its own, so an older build fails with "unsupported matrix version" instead of misreading new names.
 
@@ -45,7 +45,7 @@ The host turns each device event into a raw event (`RawEvent`: the input it came
 
 | Field | Meaning |
 |---|---|
-| `input` | The row: `mouse`, `touchpad`, `keyboard`, `pen`, `touch-screen`, `controller` (version 3, part of release 2's row). Raw events name the row they come from. |
+| `input` | The row: `mouse`, `touchpad`, `keyboard`, `pen`, `touch-screen`; `controller` in the release 2 draft. Raw events name the row they come from. |
 | `mode` | `node-chain` or `child-ring`. `modeIsGuess` marks a mode the matrix itself calls a guess (the desktop touch screen). |
 | `bindings[].event` | `move`, `press`, `release`, `key` (a key or combination), `key-tap` (a modifier tapped alone, such as Meta, which KWin delivers), `scroll`, `pinch`, `rotate` (a two-finger twist: `amount` in degrees, clockwise positive; version 2), `hold` (press and hold). Version 3: `stick` (a gamepad stick: `x` from -1 left to 1 right, `y` from -1 up to 1 down, inside the dead zone 0 and 0), `trigger` (an analog trigger: `amount` from 0, let go, to 1), `gesture` (a gesture the compositor recognises, such as `pinch-out-4`). |
 | `bindings[].control` | The button (`left`, `right`, `tip`, `barrel`; on a controller `A`, `B`, `X`, `Y`, `DpadUp`, `DpadDown`, `DpadLeft`, `DpadRight`, ...), the stick or trigger (`left`, `right`), the gesture (`pinch-out-4`), key or combination as Qt writes it (`Esc`, `Shift+F10`, `Ctrl+X`), or a modifier held while scrolling (`Ctrl`). Empty matches any. `Ctrl+*`, `Alt+*` and `Meta+*` match any combination with that modifier. |
@@ -55,7 +55,7 @@ The host turns each device event into a raw event (`RawEvent`: the input it came
 | `bindings[].activates` | Using this binding makes its row the active input. |
 | `bindings[].note` | What the matrix says, or `GUESS:`, `PLACEHOLDER:` or `interpretation` when the data fills a gap. |
 
-Versions: a newer `version` is refused. Within a version, unknown keys are ignored.
+Versions: a newer `version` is refused. Within a version, unknown keys are ignored (such as the draft's `draft` note).
 
 ## Gaps filled in the data (open points)
 
@@ -63,7 +63,7 @@ These are marked in `desktop-release1.json` and listed in `docs/status.md`:
 
 - **Arrow keys:** Right and Down step clockwise, Left and Up counterclockwise (guess; the matrix says only "arrow keys step around the ring").
 - **Keys on an open control:** Up raises and Down lowers the value; Right raises and Left lowers the second axis (`step2`, version 3; a one-axis control steps); Page Up raises by a jump, Page Down lowers (guesses; the plate says only "arrow keys step; Page Up and Page Down jump").
-- **Controller on an open control** (version 3): the left stick aims, the right trigger pulls, D-pad up and down step (up raises), left and right step the second axis (right raises), B goes back (D-pad directions are guesses; rule 2.10 says left and right step one tick). On an open pie the D-pad steps as the arrow keys do (guess), A selects, B goes back. Over a control the right trigger pulls instead of zooming (interpretation of rule 1.15). The stick's dead zone (15%) is a placeholder in `PieInputArea`.
+- **Controller on an open control** (release 2 draft): the left stick aims, the right trigger pulls, D-pad up and down step (up raises), left and right step the second axis (right raises), B goes back (D-pad directions are guesses; rule 2.10 says left and right step one tick). On an open pie the D-pad steps as the arrow keys do (guess), A selects, B goes back. Over a control the right trigger pulls instead of zooming (interpretation of rule 1.15). The stick's dead zone (15%) is a placeholder in `PieInputArea`.
 - **The four-finger pinch out** (version 3) is recognised by KWin, not by the router: the KWin script `src/host/overlaygesture` binds it, and the touchpad row's `gesture` line documents that binding. Changing it is a data edit and a script edit, an exception to "a matrix change is a data edit" (open point).
 - **Two-finger scroll on a touchpad** turns an open control like the wheel (interpretation; the plates name the wheel, one finger and a twist).
 - **Two fingers on a touch screen**: the stroke the first finger began is dropped, not released, so it chooses nothing; an open control's own drag ends (interpretation).
@@ -79,4 +79,4 @@ These are marked in `desktop-release1.json` and listed in `docs/status.md`:
 |---|---|---|
 | 1 | 2026-11-29 | First version (milestone M1): the five desktop rows of release 1. |
 | 2 | 2026-11-29 | Controls (milestone M3, proposed by tick-tock-controls): `when: control`; the `rotate` event; the `turn`, `twist` and `jump` intents. Rows: the wheel and a touchpad's two-finger scroll turn an open control; two fingers twist it on a touchpad or touch screen; Up and Down raise and lower it, Page Up and Page Down jump (guesses). A version 1 reader refuses version 2 instead of failing on the new names. |
-| 3 | 2026-11-30 | Controls' stick, trigger and second axis (proposed by tick-tock-controls) and the overlay gesture (rule 5.7, for tick-tock-table): the `stick`, `trigger` and `gesture` events; `aim` from a stick, `pull`, `step2` and `overlay`. Rows: Right and Left on an open control send `step2` instead of `step`; the touchpad's four-finger pinch out is `overlay`; the controller row's first part (the left stick aims and the right trigger pulls an open control, the D-pad steps, A selects, B goes back). |
+| 3 | 2026-11-30 | Controls' stick, trigger and second axis (proposed by tick-tock-controls) and the overlay gesture (rule 5.7, for tick-tock-table): the `stick`, `trigger` and `gesture` events; `aim` from a stick, `pull`, `step2` and `overlay`. Rows: Right and Left on an open control send `step2` instead of `step`; the touchpad's four-finger pinch out is `overlay`. A release 2 draft of the controller row in its own file, `controller-release2-draft.json` (the left stick aims and the right trigger pulls an open control, the D-pad steps, A selects, B goes back). |

@@ -13,17 +13,31 @@ using namespace ticktock::input;
 
 namespace
 {
-Matrix desktop()
+Matrix read(const char *path)
 {
-    QFile f(QStringLiteral(MATRIX_FILE));
+    QFile f(QString::fromUtf8(path));
     if (!f.open(QIODevice::ReadOnly)) {
-        qFatal("cannot open %s", MATRIX_FILE);
+        qFatal("cannot open %s", path);
     }
     MatrixReadResult r = readMatrix(f.readAll().toStdString());
     if (!r.matrix) {
         qFatal("matrix refused: %s", r.errors.front().c_str());
     }
     return *r.matrix;
+}
+
+Matrix desktop()
+{
+    return read(MATRIX_FILE);
+}
+
+// Release 1's rows plus the release 2 draft of the controller row, loaded
+// explicitly as a host trying controls with a gamepad would.
+Matrix withControllerDraft()
+{
+    Matrix m = desktop();
+    m.addRows(read(CONTROLLER_DRAFT_FILE));
+    return m;
 }
 
 RawEvent ev(const char *device, const char *event, const char *control = "", double x = 0, double y = 0, double amount = 0)
@@ -51,15 +65,19 @@ private Q_SLOTS:
     {
         const Matrix m = desktop();
         QCOMPARE(m.release, 1);
-        QCOMPARE(m.rows.size(), 6u);
+        QCOMPARE(m.rows.size(), 5u);
         QCOMPARE(int(m.row("mouse")->mode), int(PieMode::NodeChain));
         QCOMPARE(int(m.row("touchpad")->mode), int(PieMode::NodeChain));
         QCOMPARE(int(m.row("keyboard")->mode), int(PieMode::ChildRing));
         QCOMPARE(int(m.row("pen")->mode), int(PieMode::NodeChain));
         QCOMPARE(int(m.row("touch-screen")->mode), int(PieMode::NodeChain));
         QVERIFY(m.row("touch-screen")->modeIsGuess);
-        // Release 2's row, so far with only what open controls need (version 3).
-        QCOMPARE(int(m.row("controller")->mode), int(PieMode::ChildRing));
+        QVERIFY(!m.row("controller")); // release 2 (plan section 2): a separate draft
+        const Matrix draft = read(CONTROLLER_DRAFT_FILE);
+        QCOMPARE(draft.release, 2);
+        QCOMPARE(draft.rows.size(), 1u);
+        QCOMPARE(int(draft.row("controller")->mode), int(PieMode::ChildRing));
+        QCOMPARE(withControllerDraft().rows.size(), 6u);
     }
 
     void table_data()
@@ -186,7 +204,7 @@ private Q_SLOTS:
     // analog trigger and a control's second axis, all while a control is open.
     void controlsVersion3()
     {
-        InputRouter r(desktop());
+        InputRouter r(withControllerDraft());
         // Left and Right step the second axis of an open control, the ring of a pie.
         auto out = r.handle(ev("keyboard", "key", "Right"), true, true);
         QCOMPARE(kinds(out), QStringLiteral("SetMode,Step2"));

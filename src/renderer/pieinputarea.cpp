@@ -78,6 +78,20 @@ void PieInputArea::setMatrixPath(const QString &path)
     }
 }
 
+QStringList PieInputArea::extraMatrixPaths() const
+{
+    return m_extraMatrixPaths;
+}
+
+void PieInputArea::setExtraMatrixPaths(const QStringList &paths)
+{
+    if (paths != m_extraMatrixPaths) {
+        m_extraMatrixPaths = paths;
+        m_router.reset();
+        loadMatrix();
+    }
+}
+
 QString PieInputArea::activeInput() const
 {
     return m_router ? QString::fromStdString(m_router->activeInput()) : QString();
@@ -102,10 +116,22 @@ void PieInputArea::loadMatrix()
     if (!r.matrix) {
         m_lastError = QString::fromStdString(r.errors.front());
         qWarning("PieInputArea: %s: %s", qPrintable(path), qPrintable(m_lastError));
-    } else {
-        m_lastError.clear();
-        m_router = std::make_unique<InputRouter>(std::move(*r.matrix));
+        Q_EMIT matrixChanged();
+        return;
     }
+    for (const QString &extra : std::as_const(m_extraMatrixPaths)) {
+        QFile ef(extra);
+        MatrixReadResult er = ef.open(QIODevice::ReadOnly) ? readMatrix(ef.readAll().toStdString()) : MatrixReadResult{};
+        if (!er.matrix) {
+            m_lastError = QStringLiteral("cannot read the input matrix %1%2").arg(extra, er.errors.empty() ? QString() : QStringLiteral(": ") + QString::fromStdString(er.errors.front()));
+            qWarning("PieInputArea: %s", qPrintable(m_lastError));
+            Q_EMIT matrixChanged();
+            return;
+        }
+        r.matrix->addRows(*er.matrix);
+    }
+    m_lastError.clear();
+    m_router = std::make_unique<InputRouter>(std::move(*r.matrix));
     Q_EMIT matrixChanged();
 }
 

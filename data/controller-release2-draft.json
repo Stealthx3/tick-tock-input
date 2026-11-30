@@ -1,0 +1,32 @@
+{
+  "format": "org.ticktock.input-matrix",
+  "version": 3,
+  "device": "desktop",
+  "release": 2,
+  "draft": "RELEASE 2 DRAFT: no release 1 host loads this file. Tests and tick-tock-controls load it explicitly (PieInputArea.extraMatrixPaths) to try controls with a gamepad. Release 1 leaves room for these rows without building them (plan sections 4 and 9).",
+  "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), the desktop controller row (release 2); artbook rules 1.15, 2.7, 2.10; motion studies, gamepad row",
+  "rows": [
+    {
+      "input": "controller",
+      "mode": "child-ring",
+      "source": "Desktop · Controller. Only what an open control needs, and stepping, A and B on an open pie; summons (hold Guide or Menu for 2 s), the stick on a pie and the triggers' zoom are still to come",
+      "bindings": [
+        { "event": "stick", "control": "left", "when": "control", "intent": "aim", "activates": true, "note": "The left stick tilted gives an open control a direction and a tilt, such as the color wheel's hue and saturation (motion studies, gamepad row; rotating it turns a dial, rule 2.10)" },
+        { "event": "trigger", "control": "right", "when": "control", "intent": "pull", "activates": true, "note": "The right trigger pulls past the rim to the notch; easing back unlocks, letting go releases (motion studies, gamepad row). Over a control it pulls instead of zooming (rule 1.15: interpretation)" },
+        { "event": "press", "control": "DpadUp", "when": "control", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: D-pad up raises an open control, as the Up key does" },
+        { "event": "press", "control": "DpadDown", "when": "control", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: D-pad down lowers it" },
+        { "event": "press", "control": "DpadRight", "when": "control", "intent": "step2", "delta": 1, "activates": true, "note": "D-pad left and right step one tick (rule 2.10); on the hub pad, its second axis. GUESS: right raises" },
+        { "event": "press", "control": "DpadLeft", "when": "control", "intent": "step2", "delta": -1, "activates": true, "note": "D-pad left steps one tick down (rule 2.10)" },
+        { "event": "press", "control": "B", "when": "control", "intent": "back", "activates": true, "note": "B returns from a control to its pie (matrix, Controls own the hub)" },
+        { "event": "press", "control": "DpadRight", "when": "open", "intent": "step", "delta": 1, "activates": true, "note": "The D-pad steps around the ring. GUESS: right and down clockwise, as the arrow keys" },
+        { "event": "press", "control": "DpadDown", "when": "open", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: as the arrow keys" },
+        { "event": "press", "control": "DpadLeft", "when": "open", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: as the arrow keys" },
+        { "event": "press", "control": "DpadUp", "when": "open", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: as the arrow keys" },
+        { "event": "press", "control": "A", "when": "open", "intent": "select", "activates": true, "note": "A" },
+        { "event": "press", "control": "B", "when": "open", "intent": "back", "activates": true, "note": "B leaves a ring, then closes" },
+        { "event": "stick", "when": "open", "intent": "ignore", "note": "PLACEHOLDER: the stick's angle on a pie (matrix) needs an angle aim in the pie engine; release 2" },
+        { "event": "trigger", "when": "open", "intent": "ignore", "note": "PLACEHOLDER: the triggers zoom (rule 1.15); release 2" }
+      ]
+    }
+  ]
+}

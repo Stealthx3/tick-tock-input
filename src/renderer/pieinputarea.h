@@ -38,6 +38,9 @@ class PieInputArea : public QQuickItem
     Q_PROPERTY(QObject *controller READ controller WRITE setController NOTIFY controllerChanged)
     /// The matrix document; empty: the installed desktop rows.
     Q_PROPERTY(QString matrixPath READ matrixPath WRITE setMatrixPath NOTIFY matrixChanged)
+    /// More matrix documents whose rows are added, such as
+    /// controller-release2-draft.json (a draft no release 1 host loads).
+    Q_PROPERTY(QStringList extraMatrixPaths READ extraMatrixPaths WRITE setExtraMatrixPaths NOTIFY matrixChanged)
     Q_PROPERTY(QString activeInput READ activeInput NOTIFY activeInputChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY matrixChanged)
 
@@ -49,6 +52,8 @@ public:
     void setController(QObject *controller);
     QString matrixPath() const;
     void setMatrixPath(const QString &path);
+    QStringList extraMatrixPaths() const;
+    void setExtraMatrixPaths(const QStringList &paths);
     QString activeInput() const;
     QString lastError() const;
 
@@ -114,6 +119,7 @@ private:
 
     QPointer<QObject> m_controller;
     QString m_matrixPath;
+    QStringList m_extraMatrixPaths;
     QString m_lastError;
     std::unique_ptr<ticktock::input::InputRouter> m_router;
     bool m_pointerSeen = false;

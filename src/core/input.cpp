@@ -52,6 +52,20 @@ const MatrixRow *Matrix::row(const std::string &input) const
     return nullptr;
 }
 
+void Matrix::addRows(const Matrix &other)
+{
+    for (const MatrixRow &r : other.rows) {
+        auto same = std::find_if(rows.begin(), rows.end(), [&](const MatrixRow &mine) {
+            return mine.input == r.input;
+        });
+        if (same != rows.end()) {
+            *same = r;
+        } else {
+            rows.push_back(r);
+        }
+    }
+}
+
 MatrixReadResult readMatrix(const std::string &json)
 {
     MatrixReadResult r;
