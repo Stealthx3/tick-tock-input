@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [ { "Name": "Tick-Tock contributors" } ],
+        "Description": "A four-finger pinch out opens or closes the Tick-Tock widget overlay (artbook rule 5.7)",
+        "EnabledByDefault": false,
+        "Id": "tick-tock-overlay-gesture",
+        "License": "GPL-2.0-or-later",
+        "Name": "Tick-Tock overlay gesture",
+        "Version": "0.1"
+    },
+    "X-Plasma-API": "declarativescript",
+    "X-Plasma-MainScript": "ui/main.qml"
+}

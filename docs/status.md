@@ -20,6 +20,13 @@ Branch `control-intents`. `when: control` matches only while a control is open i
 
 Open points it adds: keys on a control (Up raises, Page Up jumps up; guesses); a two-finger scroll turns like the wheel (interpretation); two fingers on a touch screen drop the stroke the first one began (interpretation); the touchpad twist's sign and units need a real touchpad.
 
+## The four-finger pinch out opens the widget overlay (rule 5.7; in review)
+
+Branch `overlay-pinch` (on top of `fake-input-keydown`). The matrix's `overlay` intent (format 3, touchpad row, `gesture pinch-out-4`) as a declarative KWin script, `src/host/overlaygesture` (installed as `tick-tock-overlay-gesture`, off by default): KWin's `PinchGestureHandler` (Plasma 6.4 and later), four fingers expanding, calls the Table's overlay router in plasmashell, `org.kde.plasmashell` `/org/ticktock/Table/Overlay` `org.ticktock.Table.Overlay.Summon("")` (a tap on the screen in use; tick-tock-table's `docs/status.md`, Interfaces). No compiled plugin.
+
+- **Test** (`tick-tock-input.e2e.overlay-gesture`): KWin's fake-input protocol has no touchpad gestures, so a stand-in. In a headless nested KWin, the script's own `main.qml` loads as a component under a test `main.qml` that adds a Meta+F12 `ShortcutHandler` calling the same `summon()`; `ticktock-overlay-standin` owns `org.kde.plasmashell` and logs the call, which must be exactly `Summon("")`. Passes in the lab on Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04).
+- **Linux machine checklist**: a real four-finger pinch out on a touchpad opens the overlay on the screen in use, and a second one closes it; KWin's own four-finger gestures still work; a four-finger pinch in does nothing.
+
 ## Fake input: keydown and keyup (in review)
 
 Branch `fake-input-keydown`. `ticktock-fake-input` gains `keydown K` and `keyup K`, so end-to-end tests can hold a chord such as Meta+Space (asked for by the Timepiece and the Table, which carry TEMPORARY copies of the driver until this merges; tick-tock-shell's Follow-ups). The first test now taps Meta as `keydown 125`, a pause, `keyup 125`. Passes in the lab on Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04).
@@ -41,7 +48,11 @@ Branch `fake-input-keydown`. `ticktock-fake-input` gains `keydown K` and `keyup 
 8. **The first-test app's window order** is most recently used first (placeholder; the window pie's order belongs to tick-tock-windows).
 9. **Check first** items from the README (a global three-finger press; reassigning KWin's touchpad gestures) are not started; they need real hardware.
 
+13. **A held pinch** (rule 5.7: held, the overlay opens on every screen) is not told apart from a tap: KWin reports a pinch once it completes. Press and Release on the router could carry it if a hold is defined for a pinch (design question).
+
 ## Interface needs
 
 - The matrix data is now a shared interface (format version 1). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
+- For tick-tock-shell: the Tick-Tock session enables the KWin script `tick-tock-overlay-gesture` (`[Plugins] tick-tock-overlay-gestureEnabled=true` in kwinrc, or KWin's scripting D-Bus); it is off by default so installing it does not change a plain Plasma session.
+- From tick-tock-table: `org.ticktock.Table.Overlay.Summon(output)` on plasmashell's connection, as documented there.
 - From tick-tock-pie-engine: `PieController`'s invokable methods (`pointerMoved`, `pointerPressed`, `pointerReleased`, `step`, `select`, `back`, `zoomBy`, `quickSelect`) and its `mode` and `open` properties, used by name.
