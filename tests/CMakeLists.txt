@@ -48,6 +48,17 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND (TARGET TickTockPieEngine
             $<TARGET_FILE:ticktock-fake-input> $<TARGET_FILE:ticktock-test-window>
             "${PROJECT_SOURCE_DIR}/src/host/firsttest/kwinscript")
     set_tests_properties(tick-tock-input.e2e.first-test PROPERTIES LABELS e2e TIMEOUT 180)
+
+    # The overlay gesture's KWin script with a stand-in for plasmashell (the
+    # fake-input protocol has no touchpad gestures).
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS DBus)
+    add_executable(ticktock-overlay-standin e2e/overlaystandin.cpp)
+    target_link_libraries(ticktock-overlay-standin PRIVATE Qt6::DBus)
+    add_test(NAME tick-tock-input.e2e.overlay-gesture
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/test-overlay-gesture.sh"
+            "${PROJECT_SOURCE_DIR}/src/host/overlaygesture"
+            $<TARGET_FILE:ticktock-fake-input> $<TARGET_FILE:ticktock-overlay-standin>)
+    set_tests_properties(tick-tock-input.e2e.overlay-gesture PROPERTIES LABELS e2e TIMEOUT 120)
 else()
     message(STATUS "tick-tock-input: the end-to-end test needs the host layer, kwin_wayland and the org.ticktock.pieengine QML module; skipped")
 endif()
