@@ -25,4 +25,7 @@ install(FILES
 )
 
 # The matrix rows as data (docs/matrix-data.md).
-install(FILES ${PROJECT_SOURCE_DIR}/data/desktop-release1.json DESTINATION "${KDE_INSTALL_DATADIR}/tick-tock/input")
+# controller-release2-draft.json: release 2's controller row as a draft that
+# no release 1 host loads; installed so tick-tock-controls can try controls
+# with a gamepad (PieInputArea.extraMatrixPaths).
+install(FILES ${PROJECT_SOURCE_DIR}/data/desktop-release1.json ${PROJECT_SOURCE_DIR}/data/controller-release2-draft.json DESTINATION "${KDE_INSTALL_DATADIR}/tick-tock/input")
