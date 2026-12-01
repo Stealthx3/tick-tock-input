@@ -23,7 +23,23 @@ id=tick-tock-menubar-alt
 if [ -n "${TICKTOCK_TEST_KEEP:-}" ]; then
     top="$TICKTOCK_TEST_KEEP"; rm -rf "$top"; mkdir -p "$top"
 else
-    top=$(mktemp -d); trap 'rm -rf "$top"' EXIT
+    top=$(mktemp -d)
+    # On failure the logs stay for diagnosis in the test's build folder
+    # (ctest's working directory), failed-logs/<test>/, which CI keeps.
+    keep_logs() {
+        if [ "${failed:-0}" = 1 ]; then
+            kept="$PWD/failed-logs/$(basename "$0" .sh)"
+            rm -rf "$kept"; mkdir -p "$kept"
+            for s in plain menu; do
+                [ -d "$top/$s" ] || continue
+                mkdir -p "$kept/$s"
+                for f in "$top/$s"/*.log "$top/$s/result" "$top/$s/session.sh" "$top/$s/kwin.status"; do [ -f "$f" ] && cp "$f" "$kept/$s/"; done
+            done
+            echo "logs kept in $kept"
+        fi
+        rm -rf "$top"
+    }
+    trap keep_logs EXIT
 fi
 
 # run <name>: one nested KWin session in $top/<name>.
@@ -55,9 +71,19 @@ sleep 0.5
 "$TT_FAKE" move 300 200 sleep 300 keydown 56 sleep 60 keyup 56 sleep 800
 echo "after_tap=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
 # Alt+Tab (15) and Alt+F (33): chords, not taps.
-"$TT_FAKE" keydown 56 sleep 60 key 15 sleep 60 keyup 56 sleep 600 keydown 56 sleep 60 key 33 sleep 60 keyup 56 sleep 800
+"$TT_FAKE" keydown 56 sleep 60 key 15 sleep 60 keyup 56 sleep 600
+echo "after_alt_tab=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
+"$TT_FAKE" keydown 56 sleep 60 key 33 sleep 60 keyup 56 sleep 800
 echo "after_chords=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
 echo "alpha=$(grep -c 'Alpha active' "$h/windows.log" 2>/dev/null)" >>"$r"
+# KWin must still be there at the end: a compositor that went away during the
+# chords makes their line meaningless.
+if dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.NameHasOwner string:org.kde.KWin 2>/dev/null | grep -q 'boolean true'; then
+    echo "kwin_alive=1" >>"$r"
+else
+    echo "kwin_alive=0" >>"$r"
+fi
+echo "done=1" >>"$r"
 kill $(jobs -p) 2>/dev/null
 exit 0
 SESSION
@@ -67,23 +93,36 @@ SESSION
     QT_LOGGING_RULES="kwin_scripting.debug=true" \
         timeout 90 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \
         --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1
-    echo "--- $1"; cat "$home/result" 2>/dev/null
+    echo "kwin exit status $?" >"$home/kwin.status"
+    # If KWin went away early, the session script may still be finishing:
+    # read the result only once it is done (or plainly never will be).
+    for i in $(seq 1 30); do
+        grep -q '^done=1$' "$home/result" 2>/dev/null && break
+        sleep 0.2
+    done
+    echo "--- $1 ($(cat "$home/kwin.status"))"; cat "$home/result" 2>/dev/null
 }
 
 run plain
 run menu
 
 ok=1
+for s in plain menu; do
+    grep -q '^done=1$' "$top/$s/result" 2>/dev/null || { echo "FAIL: the $s session did not finish (KWin went away early?)"; ok=0; }
+    grep -q '^kwin_alive=1$' "$top/$s/result" 2>/dev/null || { echo "FAIL: KWin was gone by the end of the $s session (the chord checks mean nothing then)"; ok=0; }
+done
 grep -q '^alpha=[1-9]' "$top/plain/result" 2>/dev/null || { echo "FAIL: the test window never became active (plain)"; ok=0; }
 grep -q '^after_tap=$' "$top/plain/result" 2>/dev/null || { echo "FAIL: Alt over a window with no exported menu bar called the host"; ok=0; }
 grep -q '^after_tap=ShowMenuBar window 300,200;$' "$top/menu/result" 2>/dev/null || { echo "FAIL: Alt tapped alone did not call ShowMenuBar(window, 300, 200) once"; ok=0; }
-grep -q '^after_chords=ShowMenuBar window 300,200;$' "$top/menu/result" 2>/dev/null || { echo "FAIL: Alt+Tab or Alt+F called ShowMenuBar"; ok=0; }
+grep -q '^after_chords=ShowMenuBar window 300,200;$' "$top/menu/result" 2>/dev/null \
+    || { grep -q '^after_chords=' "$top/menu/result" 2>/dev/null && echo "FAIL: Alt+Tab or Alt+F called ShowMenuBar" || echo "FAIL: no result after the chords (menu)"; ok=0; }
 if [ "$ok" = 1 ]; then
     echo "ok: Alt tapped alone calls the menu-bar pie for a window that exports its menu bar, and only then"
     exit 0
 fi
+failed=1
 for s in plain menu; do
-    echo "--- kwin ($s)"; grep -v '^dbus-daemon' "$top/$s/kwin.log" | grep -i -E 'tick-tock|script|shortcut|error|warn' | tail -n 20
+    echo "--- kwin ($s, last lines)"; grep -v '^dbus-daemon' "$top/$s/kwin.log" | tail -n 25
     echo "--- standin ($s)"; cat "$top/$s/standin.log" 2>/dev/null
 done
 exit 1

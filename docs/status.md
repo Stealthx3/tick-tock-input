@@ -91,7 +91,7 @@ Branch `menubar-alt`, for tick-tock-context-pies (rule 2.36; the maintainer's de
 - **The matrix**: `summon-menu-bar` (format 6) on the keyboard row, `key-tap Alt`, `when: closed`. Inside a focused `PieInputArea` it is `menuBarRequested(x, y)`.
 - **Tests**: `core.router` (`altTapOpensTheMenuBar`), `renderer.pieinputarea` (`altTapOpensTheMenuBar`), and `e2e.menubar-alt` in a headless nested KWin with a stand-in host: Alt over a window with no menu bar calls nothing; with the check answering yes, Alt tapped at (300, 200) calls `ShowMenuBar(window, 300, 200)` once, and Alt+Tab and Alt+F call nothing.
 
-## Matrix format version 7: scrolling a list (in review)
+## Matrix format version 7: scrolling a list: merged (#19)
 
 Branch `scroll-list`, for tick-tock-notifications' recall (notifications#16; the maintainer's decision "use the scroll gesture available to each input"), agreed with notifications.
 
@@ -99,6 +99,10 @@ Branch `scroll-list`, for tick-tock-notifications' recall (notifications#16; the
 - **Signs**: the rows are screen-natural; the host's `listOlderUp` flips rows, pixels and pages so positive always goes toward older entries; `ends` is -1 newest, +1 oldest.
 - **PieInputArea**: `overList`, `listOlderUp`, `listScrollRequested(amount, unit)`. Over a list it takes no presses, touches or hover. With no pie open, keys and scrolls with no binding are no longer accepted, so they reach what lies below (Esc to recall's own handler).
 - **Tests**: `core.router` (`listScroll`), `renderer.pieinputarea` (`listScroll`).
+
+## Test fix: e2e.menubar-alt waits for its session (in review)
+
+Branch `menubar-alt-test-race`. tick-tock-shell#35's Arch job failed the test with "Alt+Tab or Alt+F called ShowMenuBar", but its output does not show that: the menu session's result had no line after the chords at all, and the whole test took 4.5 s, less than its sleeps take, so KWin left early and the checks read the result while the orphaned session script was still writing. The test now waits for the session to finish, checks KWin is still there at its end, records a line after Alt+Tab alone, prints KWin's last lines unfiltered, and keeps its logs in `failed-logs/test-menubar-alt/` for CI's artifact. Not reproduced in the lab (Arch, KWin 6.8.3, Debug, six runs): why KWin left early on CI is still open.
 
 ## Next
 
