@@ -79,7 +79,7 @@ Recorded from the integration session's list (Tick-Tock planning, decisions answ
 - **Dwell and switch access**: release 2. Out of release 1 scope in the README.
 - **Pen zoom** (was part of open point 16): none in release 1, on a pie or on the clock.
 - **Haptic feedback**: release 2, with controllers.
-- **Meta+Tab opens the window overview**: tick-tock-windows' global shortcut "Tick-Tock Window Overview" carries the key; the matrix documents it and routes nothing (`docs/matrix-data.md`). Agreeing the binding with tick-tock-windows (asked 2026-12-01; stock Plasma binds Meta+Tab to "Walk Through Activities", which the session must free).
+- **Meta+Tab opens the window overview**: tick-tock-windows' global shortcut "Tick-Tock Window Overview" carries the key; the matrix documents it and routes nothing (`docs/matrix-data.md`). Agreed with tick-tock-windows, whose effect sets Meta+Tab as the default key (tick-tock-windows#22). Stock Plasma also binds Meta+Tab to KWin's "Walk Through Windows" and plasmashell's "Walk through activities"; tick-tock-shell's session frees both in kglobalshortcutsrc. Nothing in input clashes: the Meta tap is modifier-only.
 - **Alt tapped alone opens the menu-bar pie** (rule 2.36): tick-tock-input builds the Alt-tap signal, a KWin script like the overlay gesture's; agreed with tick-tock-context-pies: `org.ticktock.ContextPies.ShowMenuBar(s window, i x, i y)` at the pointer, called only for a window that exports a menu bar. Built on the branch below.
 - **Settings**: KConfigXT-generated classes, all in `~/.config/ticktockrc`, one group per component. tick-tock-input has no user settings in release 1 (its timings are matrix data); the first ones (dwell, in release 2) go in the group `[Input]`.
 
