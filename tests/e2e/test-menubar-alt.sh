@@ -54,11 +54,7 @@ run() {
         sed -i 's/return w\.hasApplicationMenu;/return true; \/\/ test: as if the window exported its menu bar/' "$pkg/contents/code/main.js"
         grep -q 'return true; // test' "$pkg/contents/code/main.js" || { echo "FAIL: the test could not stub exportsMenuBar()"; exit 1; }
     fi
-    # Alt+Tab still goes through KWin's window switcher (TabBox: its grab and
-    # its walk through the windows), but without drawing the switcher: on the
-    # shell's Arch CI container KWin crashed (SIGSEGV) showing it, which is
-    # not what this test is about.
-    printf '[Plugins]\n%sEnabled=true\n\n[TabBox]\nShowTabBox=false\n' "$id" >"$home/config/kwinrc"
+    printf '[Plugins]\n%sEnabled=true\n' "$id" >"$home/config/kwinrc"
     cat >"$home/session.sh" <<'SESSION'
 #!/bin/sh
 export QT_QPA_PLATFORM=wayland
@@ -92,9 +88,13 @@ kill $(jobs -p) 2>/dev/null
 exit 0
 SESSION
     chmod +x "$home/session.sh"
+    # QT_QUICK_BACKEND=software: in a container with no GPU, KWin's internal
+    # windows (the Alt+Tab switcher) get no GPU buffers, Qt Quick's RHI fails
+    # and KWin crashes (tick-tock-windows' status, its run-e2e.sh); drawn in
+    # software, the switcher shows and Alt+Tab is covered whole.
     TT_HOME="$home" TT_FAKE="$FAKE" TT_TESTWIN="$TESTWIN" TT_STANDIN="$STANDIN" \
     XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
-    QT_LOGGING_RULES="kwin_scripting.debug=true" \
+    QT_LOGGING_RULES="kwin_scripting.debug=true" QT_QUICK_BACKEND=software \
         timeout 90 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \
         --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1
     echo "kwin exit status $?" >"$home/kwin.status"

@@ -100,9 +100,9 @@ Branch `scroll-list`, for tick-tock-notifications' recall (notifications#16; the
 - **PieInputArea**: `overList`, `listOlderUp`, `listScrollRequested(amount, unit)`. Over a list it takes no presses, touches or hover. With no pie open, keys and scrolls with no binding are no longer accepted, so they reach what lies below (Esc to recall's own handler).
 - **Tests**: `core.router` (`listScroll`), `renderer.pieinputarea` (`listScroll`).
 
-## Test fix: e2e.menubar-alt on the shell's Arch CI: KWin crashed in the window switcher (#20 merged; follow-up in review)
+## Test fix: e2e.menubar-alt on the shell's Arch CI: KWin crashed drawing the window switcher (#20 merged; follow-up in review)
 
-On tick-tock-shell#35's Arch job, #20's logs show KWin itself crashing (exit status 139, SIGSEGV) during Alt+Tab in both sessions, with no call from the script on the chords (the menu session has exactly the tap's one call throughout). The lab (same KWin 6.8.3) never crashes. Branch `menubar-alt-no-switcher-ui`: the test's kwinrc sets `[TabBox] ShowTabBox=false`, so Alt+Tab still goes through KWin's switcher (grab and walk) without drawing it. Passes in the lab; not yet seen on CI. Open: why KWin crashes drawing the switcher in that container (likely the switcher's QML under software GL there); a real session is not known to be affected.
+On tick-tock-shell#35's Arch job, #20's logs show KWin itself crashing (exit status 139, SIGSEGV) during Alt+Tab in both sessions, with no call from the script on the chords (the menu session has exactly the tap's one call throughout). Cause, found by tick-tock-windows (its docs/status.md and `run-e2e.sh`): in a container with no GPU, KWin 6.8.3's internal windows, any Alt+Tab switcher, get no GPU buffers (`DRM_IOCTL_MODE_CREATE_DUMB` is denied), so Qt Quick's RHI fails and KWin aborts. The lab guest is not affected. Branch `menubar-alt-no-switcher-ui`: the test runs its nested KWin with `QT_QUICK_BACKEND=software`, as windows' tests do, so the switcher is still drawn and Alt+Tab is covered whole. A real session with a GPU is not affected.
 
 ## Next
 
