@@ -83,6 +83,10 @@ public:
     /// isGuess, note}, or an empty map when the row has none. Hosts read it
     /// instead of hard-coding a hold time.
     Q_INVOKABLE QVariantMap holdTiming(const QString &input);
+    /// The row's pie mode as PieController.Mode (0 node chain, 1 child ring),
+    /// or -1 when the matrix has no row for `input`. For a pie opened outside
+    /// the input surface, which still unfolds as its input's row says (rule 1.9).
+    Q_INVOKABLE int modeFor(const QString &input);
 
 Q_SIGNALS:
     void controllerChanged();

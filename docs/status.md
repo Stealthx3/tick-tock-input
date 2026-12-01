@@ -67,6 +67,10 @@ Asked by the integration session; additive, and versions 1 to 3 still read (`doc
 
 Branch `done-check-test`. `core.router` (`everyRowCoversTheDoneCheck`) reads the data and checks that each of the five release 1 rows can summon, aim, select and go back on its own device, then drives each step through the router, so a matrix edit that drops one fails. Home from a pointer alone is clicking or tapping the clock, which the Timepiece handles, not the router (open point 17). Passes in the lab (Plasma-free).
 
+## The pie mode for an input in QML (in review)
+
+Branch `mode-for-qml`, asked by the Table through the integration session: a pie opened outside the input surface (the widget pie's right-button catcher) still unfolds as its input's row says (rule 1.9). `modeFor(input)` gives the row's mode as `PieController.Mode` (0 node chain, 1 child ring; -1 for no such row) on `PieInputArea`, beside `holdTiming`, and on the `ModuleInfo` singleton from the installed matrix, with `holdTiming` there too. Test: `renderer.pieinputarea` (`modeFor`); passes in the lab (Plasma-free).
+
 ## Next
 
 - In flight: the done-check test (#14). Formats 3 to 5, whole-notch zoom from a scroll, keydown and keyup, and the overlay gesture are merged. The Timepiece wires its side to `onTimepiece` and `timepieceZoomRequested`. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; the Timepiece and the Table switch to `ticktock-fake-input`'s keydown and keyup.
@@ -96,6 +100,7 @@ Branch `done-check-test`. `core.router` (`everyRowCoversTheDoneCheck`) reads the
 
 - The matrix data is a shared interface (format version 5). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
 - From tick-tock-controls: `ControlHost.aim(angle, tilt)`, `pull(amount)` and `step2(delta)`, called by name; and (format 4) a `pullAimed` property, true while the open pie's aimed slice is an enabled pull slice, so the trigger can pull it.
+- For hosts that open a pie outside a `PieInputArea` (the Table's widget pie): `ModuleInfo.modeFor(input)` for the `mode` to pass, and `ModuleInfo.holdTiming(input)`.
 - For hosts that time a press and hold (tick-tock-context-pies' title bar hook, the Timepiece): read the row's timing from `PieInputArea.holdTiming(input)` or `Matrix::holdTiming`, or the `hold` object in the installed `desktop-release1.json`.
 - For tick-tock-shell: the Tick-Tock session enables the KWin script `tick-tock-overlay-gesture` (`[Plugins] tick-tock-overlay-gestureEnabled=true` in kwinrc, or KWin's scripting D-Bus); it is off by default so installing it does not change a plain Plasma session.
 - For the Timepiece (format 5): a `PieInputArea` over the bare clock with `onTimepiece` true while the input is over it (or always, for an area that is only the clock), handling `timepieceZoomRequested(delta)`; keyboard zoom needs that area to have the focus.

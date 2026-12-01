@@ -257,6 +257,43 @@ private Q_SLOTS:
         QCOMPARE(bareZoom.count(), 1);
     }
 
+    // The pie mode for an input, for a pie opened outside the input surface
+    // (rule 1.9): on PieInputArea, and on the ModuleInfo singleton from the
+    // installed matrix (here TICKTOCK_INPUT_MATRIX).
+    void modeFor()
+    {
+        MockController pie;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        auto mode = [&](const char *input) {
+            int m = -2;
+            QMetaObject::invokeMethod(area.get(), "modeFor", Q_RETURN_ARG(int, m), Q_ARG(QString, QString::fromLatin1(input)));
+            return m;
+        };
+        QCOMPARE(mode("mouse"), 0); // node chain
+        QCOMPARE(mode("touch-screen"), 0);
+        QCOMPARE(mode("keyboard"), 1); // child ring
+        QCOMPARE(mode("controller"), 1); // the release 2 draft, loaded here
+        QCOMPARE(mode("nothing"), -1);
+
+        qputenv("TICKTOCK_INPUT_MATRIX", MATRIX_FILE);
+        QQmlComponent component(&m_engine);
+        component.setData("import QtQml\nimport org.ticktock.input\nQtObject {\n"
+                          "  property int mouse: ModuleInfo.modeFor(\"mouse\")\n"
+                          "  property int keyboard: ModuleInfo.modeFor(\"keyboard\")\n"
+                          "  property int controller: ModuleInfo.modeFor(\"controller\")\n"
+                          "  property int touchHold: ModuleInfo.holdTiming(\"touch-screen\").ms\n"
+                          "  property string error: ModuleInfo.lastError\n}",
+                          QUrl());
+        std::unique_ptr<QObject> o(component.create());
+        QVERIFY2(o, qPrintable(component.errorString()));
+        QCOMPARE(o->property("mouse").toInt(), 0);
+        QCOMPARE(o->property("keyboard").toInt(), 1);
+        QCOMPARE(o->property("controller").toInt(), -1); // release 1 only: no draft
+        QCOMPARE(o->property("touchHold").toInt(), 500);
+        QCOMPARE(o->property("error").toString(), QString());
+    }
+
     void overlayGesture()
     {
         MockController pie;
