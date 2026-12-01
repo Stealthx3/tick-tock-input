@@ -42,6 +42,14 @@ else
     trap keep_logs EXIT
 fi
 
+# A render node lets KWin composite, and so draw the switcher.
+# TICKTOCK_TEST_NO_RENDER=1 runs as if there were none.
+render=1
+if [ ! -e /dev/dri/renderD128 ] || [ "${TICKTOCK_TEST_NO_RENDER:-0}" = 1 ]; then
+    render=0
+    echo "note: no render node (/dev/dri/renderD128): Alt+Tab is checked without drawing the switcher"
+fi
+
 # run <name>: one nested KWin session in $top/<name>.
 run() {
     home="$top/$1"
@@ -88,7 +96,15 @@ KWin.TabBoxSwitcher {
     }
 }
 QML
-    printf '[Plugins]\n%sEnabled=true\n\n[TabBox]\nLayoutName=tick-tock-test-switcher\n' "$id" >"$home/config/kwinrc"
+    if [ "$render" = 1 ]; then
+        printf '[Plugins]\n%sEnabled=true\n\n[TabBox]\nLayoutName=tick-tock-test-switcher\n' "$id" >"$home/config/kwinrc"
+    else
+        # No render node (a GPU-less CI container): KWin 6.8's virtual
+        # backend cannot composite (it has no QPainter compositor either) and
+        # quits as soon as the switcher's window needs it. Alt+Tab still goes
+        # through TabBox's grab and walk, without a window to draw.
+        printf '[Plugins]\n%sEnabled=true\n\n[TabBox]\nShowTabBox=false\n' "$id" >"$home/config/kwinrc"
+    fi
     cat >"$home/session.sh" <<'SESSION'
 #!/bin/sh
 export QT_QPA_PLATFORM=wayland
@@ -105,7 +121,8 @@ sleep 0.5
 "$TT_FAKE" move 300 200 sleep 300 keydown 56 sleep 60 keyup 56 sleep 800
 echo "after_tap=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
 # Alt+Tab (15) and Alt+F (33): chords, not taps.
-"$TT_FAKE" keydown 56 sleep 60 key 15 sleep 60 keyup 56 sleep 600
+# Alt held past the switcher's show delay, so it is drawn.
+"$TT_FAKE" keydown 56 sleep 60 key 15 sleep 400 keyup 56 sleep 600
 echo "after_alt_tab=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
 "$TT_FAKE" keydown 56 sleep 60 key 33 sleep 60 keyup 56 sleep 800
 echo "after_chords=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
@@ -149,7 +166,9 @@ for s in plain menu; do
     grep -q '^done=1$' "$top/$s/result" 2>/dev/null || { echo "FAIL: the $s session did not finish (KWin went away early?)"; ok=0; }
     grep -q '^kwin_alive=1$' "$top/$s/result" 2>/dev/null || { echo "FAIL: KWin was gone by the end of the $s session (the chord checks mean nothing then)"; ok=0; }
 done
-grep -q 'tick-tock-test-switcher shown' "$top/plain/kwin.log" 2>/dev/null || { echo "FAIL: Alt+Tab did not show the window switcher (plain)"; ok=0; }
+if [ "$render" = 1 ]; then
+    grep -q 'tick-tock-test-switcher shown' "$top/plain/kwin.log" 2>/dev/null || { echo "FAIL: Alt+Tab did not show the window switcher (plain)"; ok=0; }
+fi
 grep -q '^alpha=[1-9]' "$top/plain/result" 2>/dev/null || { echo "FAIL: the test window never became active (plain)"; ok=0; }
 grep -q '^after_tap=$' "$top/plain/result" 2>/dev/null || { echo "FAIL: Alt over a window with no exported menu bar called the host"; ok=0; }
 grep -q '^after_tap=ShowMenuBar window 300,200;$' "$top/menu/result" 2>/dev/null || { echo "FAIL: Alt tapped alone did not call ShowMenuBar(window, 300, 200) once"; ok=0; }
