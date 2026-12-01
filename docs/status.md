@@ -20,9 +20,13 @@ What this project adds:
 
 Open points it adds: keys on a control (Up raises, Page Up jumps up; guesses); a two-finger scroll turns like the wheel (interpretation); two fingers on a touch screen drop the stroke the first one began (interpretation); the touchpad twist's sign and units need a real touchpad.
 
-## Matrix format version 5: zoom on the bare Timepiece (in review)
+## Fix: zoom from a scroll counts whole notches (in review)
 
-Branch `timepiece-zoom`. The maintainer's decision of 1 December 2026, asked by the integration session for the Timepiece; additive, and versions 1 to 4 still read:
+Branch `scroll-zoom-notches`. A high-resolution wheel (or Ctrl and a touchpad's two-finger scroll) reports fractions of a notch, and each report zoomed a whole notch, so one physical notch could zoom eight. The router now adds them up per input and zooms by whole notches; a change of direction starts over; several notches in one report zoom several. Pinches already come in notches. Test: `core.router` (`scrollZoomCountsWholeNotches`); passes in the lab (Plasma-free).
+
+## Matrix format version 5: zoom on the bare Timepiece: merged (#12)
+
+The maintainer's decision of 1 December 2026, asked by the integration session for the Timepiece; additive, and versions 1 to 4 still read:
 
 - **`when: timepiece`**: with no pie open and the input over the bare Timepiece, the zoom rows apply: Ctrl and the wheel (mouse), a pinch (touchpad and touch screen), Ctrl with plus, = or minus (keyboard, while the Timepiece has the focus). The pen has no zoom in rule 1.15 or the matrix, so none here (open point 16). With a pie open, the pie zooms as before.
 - **No conflicts**: the rows match only when the host says the input is over the Timepiece (`PieState::onTimepiece` in core, `PieInputArea.onTimepiece` in QML); over any other surface Ctrl and the wheel stay that surface's.
@@ -61,7 +65,7 @@ Asked by the integration session; additive, and versions 1 to 3 still read (`doc
 
 ## Next
 
-- In flight: matrix format 5 (zoom on the bare Timepiece). Formats 3 and 4, keydown and keyup, and the overlay gesture are merged. The Timepiece wires its side to `onTimepiece` and `timepieceZoomRequested`. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; the Timepiece and the Table switch to `ticktock-fake-input`'s keydown and keyup.
+- In flight: whole-notch zoom from a scroll (a high-resolution wheel or a touchpad zoomed a full notch per fractional report). Formats 3 to 5, keydown and keyup, and the overlay gesture are merged. The Timepiece wires its side to `onTimepiece` and `timepieceZoomRequested`. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; the Timepiece and the Table switch to `ticktock-fake-input`'s keydown and keyup.
 - M3: the remaining work on the five rows (pen and touch screen on real hardware, the three-finger press, KWin's touchpad gestures).
 
 ## Open points
@@ -85,7 +89,7 @@ Asked by the integration session; additive, and versions 1 to 3 still read (`doc
 
 ## Interface needs
 
-- The matrix data is a shared interface (format version 5, in review; 4 merged). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
+- The matrix data is a shared interface (format version 5). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
 - From tick-tock-controls: `ControlHost.aim(angle, tilt)`, `pull(amount)` and `step2(delta)`, called by name; and (format 4) a `pullAimed` property, true while the open pie's aimed slice is an enabled pull slice, so the trigger can pull it.
 - For hosts that time a press and hold (tick-tock-context-pies' title bar hook, the Timepiece): read the row's timing from `PieInputArea.holdTiming(input)` or `Matrix::holdTiming`, or the `hold` object in the installed `desktop-release1.json`.
 - For tick-tock-shell: the Tick-Tock session enables the KWin script `tick-tock-overlay-gesture` (`[Plugins] tick-tock-overlay-gestureEnabled=true` in kwinrc, or KWin's scripting D-Bus); it is off by default so installing it does not change a plain Plasma session.

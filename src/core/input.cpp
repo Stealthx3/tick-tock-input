@@ -265,6 +265,21 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
             if (!triggerPressed) {
                 return out;
             }
+        } else if (b.intent == "zoom" && e.event == "scroll" && b.delta == 0) {
+            // One wheel notch is one zoom notch (rule 1.15). A high-resolution
+            // wheel or a touchpad reports fractions of a notch: they add up,
+            // and a change of direction starts over.
+            i.kind = IntentKind::Zoom;
+            double &acc = m_scrollZoom[e.device];
+            if ((acc > 0 && e.amount < 0) || (acc < 0 && e.amount > 0)) {
+                acc = 0;
+            }
+            acc += e.amount;
+            i.delta = static_cast<int>(acc); // toward zero
+            acc -= i.delta;
+            if (i.delta == 0) {
+                return out;
+            }
         } else if (b.intent == "zoom") {
             i.kind = IntentKind::Zoom;
             i.delta = b.delta != 0 ? b.delta : (e.amount > 0 ? 1 : e.amount < 0 ? -1 : 0);

@@ -160,9 +160,34 @@ private Q_SLOTS:
     {
         InputRouter router(desktop());
         auto out = router.handle(ev("mouse", "scroll", "Ctrl", 0, 0, -2), true);
-        QCOMPARE(out.at(0).delta, -1);
+        QCOMPARE(out.at(0).delta, -2); // two notches in one report: two zoom notches
         out = router.handle(ev("touchpad", "pinch", "", 0, 0, 0.3), true);
         QCOMPARE(out.back().delta, 1);
+    }
+
+    // A high-resolution wheel or a touchpad scrolls in fractions of a notch:
+    // they add up to whole zoom notches, not one notch per report.
+    void scrollZoomCountsWholeNotches()
+    {
+        InputRouter router(desktop());
+        int zoomed = 0;
+        for (int k = 0; k < 8; ++k) { // a hi-res wheel: 8 reports of 1/8 notch
+            const auto out = router.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 0.125), true);
+            for (const Intent &i : out) {
+                zoomed += i.delta;
+            }
+        }
+        QCOMPARE(zoomed, 1);
+        // Half a notch back, then back again: a change of direction starts over.
+        QVERIFY(router.handle(ev("mouse", "scroll", "Ctrl", 0, 0, -0.5), true).empty());
+        QVERIFY(router.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 0.5), true).empty());
+        QCOMPARE(router.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 0.5), true).at(0).delta, 1);
+        // The bare Timepiece counts the same way (format 5).
+        const PieState clock{false, false, false, true};
+        QVERIFY(router.handle(ev("mouse", "scroll", "Ctrl", 0, 0, -0.5), clock).empty());
+        QCOMPARE(router.handle(ev("mouse", "scroll", "Ctrl", 0, 0, -0.5), clock).at(0).delta, -1);
+        // A pinch already comes in notches (PieInputArea's 12%): one each.
+        QCOMPARE(router.handle(ev("touchpad", "pinch", "", 0, 0, 1), true).at(0).delta, 1);
     }
 
     // README "Done when": a change to the matrix is an edit to data, not code.
