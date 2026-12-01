@@ -321,6 +321,38 @@ private Q_SLOTS:
         area->setParentItem(nullptr);
     }
 
+    void touchHoldSummonsAndChoosesOnRelease()
+    {
+        // The maintainer's answer to the pie navigation rule: holding the
+        // summoning input is the held activate. A touch held with no pie open
+        // asks for the context pie, held; lifted over a slice once the pie is
+        // open, that lift reaches the engine as a release, which chooses.
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockPointerController pie;
+        pie.open = false;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QSignalSpy summon(area.get(), SIGNAL(summonRequested(QString, qreal, qreal, bool, int)));
+
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50));
+        QTRY_COMPARE_WITH_TIMEOUT(summon.count(), 1, 1500);
+        QCOMPARE(summon.at(0).at(0).toString(), QStringLiteral("context"));
+        QCOMPARE(summon.at(0).at(3).toBool(), true); // held
+        pie.open = true; // the host opened it
+        QTest::touchEvent(&window, screen.get()).move(0, QPoint(120, 60));
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(120, 60));
+        QVERIFY2(pie.calls.contains(QStringLiteral("pointerReleased 120 60")), qPrintable(pie.calls.join(u';')));
+        QVERIFY(!pie.calls.contains(QStringLiteral("back")));
+        area->setParentItem(nullptr);
+    }
+
     void altTapOpensTheMenuBar()
     {
         // Format 6, rule 2.36: Alt tapped alone with no pie open asks for the
