@@ -1,6 +1,6 @@
 {
   "format": "org.ticktock.input-matrix",
-  "version": 7,
+  "version": 8,
   "device": "desktop",
   "release": 2,
   "draft": "RELEASE 2 DRAFT: no release 1 host loads this file. Tests and tick-tock-controls load it explicitly (PieInputArea.extraMatrixPaths) to try controls with a gamepad. Release 1 leaves room for these rows without building them (plan sections 4 and 9).",
@@ -25,7 +25,7 @@
         { "event": "press", "control": "DpadDown", "when": "open", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: as the arrow keys" },
         { "event": "press", "control": "DpadLeft", "when": "open", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: as the arrow keys" },
         { "event": "press", "control": "DpadUp", "when": "open", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: as the arrow keys" },
-        { "event": "press", "control": "A", "when": "open", "intent": "select", "activates": true, "note": "A" },
+        { "event": "release", "control": "A", "when": "open", "intent": "select", "note": "A chooses as it is let go, if it was pressed with the pie open: press it, or hold it, step and let go (the maintainer's pie navigation rule of 1 December 2026)" },
         { "event": "press", "control": "B", "when": "open", "intent": "back", "activates": true, "note": "B leaves a ring, then closes" },
         { "event": "stick", "when": "open", "intent": "ignore", "note": "PLACEHOLDER: the stick's angle on a pie (matrix) needs an angle aim in the pie engine; release 2" },
         { "event": "trigger", "control": "right", "when": "pull-slice", "intent": "pull", "activates": true, "note": "INTERPRETATION (for the artbook): with a pull slice aimed on an open pie, the right trigger pulls it past the rim instead of zooming (asked by tick-tock-controls, its open point 22; motion studies' gamepad row)" },

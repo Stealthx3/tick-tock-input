@@ -10,6 +10,7 @@
 #pragma once
 
 #include <map>
+#include <set>
 #include <optional>
 #include <string>
 #include <vector>
@@ -25,7 +26,7 @@ enum class PieMode { NodeChain, ChildRing };
 /// follow docs/matrix-data.md.
 struct RawEvent {
     std::string device;
-    std::string event; ///< "move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold", "stick", "trigger", "gesture"
+    std::string event; ///< "move", "press", "release", "key", "key-release", "key-tap", "scroll", "pinch", "rotate", "hold", "stick", "trigger", "gesture"
     std::string control; ///< Button, key combination or gesture: "left", "right", "barrel", "Meta", "Ctrl+X", "A", "pinch-out-4", ...
     double x = 0; ///< Pointer position on the pie's screen, for pointer events; for "stick", the axis from -1 (left) to 1 (right).
     double y = 0; ///< For "stick", the axis from -1 (up) to 1 (down).
@@ -120,7 +121,7 @@ struct Matrix {
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";
-inline constexpr int MatrixFormatVersion = 7;
+inline constexpr int MatrixFormatVersion = 8;
 
 struct MatrixReadResult {
     std::optional<Matrix> matrix;
@@ -170,6 +171,7 @@ private:
     Matrix m_matrix;
     std::string m_active;
     std::string m_heldSummon; ///< "<input>:<control>" of a press that summoned and is still held.
+    std::set<std::string> m_pressedWhileOpen; ///< "<input>:<control>" of presses and keys made while a pie was open (version 8).
     std::map<std::string, double> m_triggers; ///< Last amount per "<input>:<trigger>".
     /// Scroll toward the next zoom notch per input: high-resolution wheels and
     /// touchpads report fractions of a notch, and only whole notches zoom.

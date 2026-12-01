@@ -174,6 +174,7 @@ private:
     bool m_pointerSeen = false;
     std::optional<QPointF> m_lastPointer; ///< Where the last pointer report or summon was.
     QBasicTimer m_holdTimer; ///< Press and hold on a touch screen.
+    bool m_holdArmed = false; ///< A touch held still on an open pie: lifted there, it cancels.
     QPointF m_touchStart;
     qreal m_pinch = 0; ///< Pinch steps not yet turned into a zoom notch.
     // Two fingers on a touch screen: a twist and a pinch.
