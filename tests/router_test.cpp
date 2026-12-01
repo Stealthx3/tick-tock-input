@@ -273,9 +273,10 @@ private Q_SLOTS:
         QVERIFY(r2.matrix);
         InputRouter router(*r2.matrix, "keyboard");
         QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true, true)), QStringLiteral("Step"));
-        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":5,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
-        // Version 3 documents are still read.
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":6,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+        // Versions 3 and 4 documents are still read.
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+        QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":4,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
     }
 
     // Version 4: press and hold timing per row, for hosts to read.
@@ -346,6 +347,49 @@ private Q_SLOTS:
         QCOMPARE(kinds(out), QStringLiteral("SetMode,Step"));
         QCOMPARE(int(out.at(0).mode), int(PieMode::NodeChain));
         QCOMPARE(out.at(1).delta, -1);
+    }
+
+    // Version 5: the bare Timepiece zooms with no pie open (the maintainer's
+    // decision of 1 December 2026), and nowhere else with no pie open.
+    void timepieceZoom()
+    {
+        InputRouter r(desktop());
+        const PieState clock{false, false, false, true};
+        const PieState elsewhere{false, false, false, false};
+        const PieState pieOverClock{true, false, false, true};
+
+        auto out = r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 1), clock);
+        QCOMPARE(kinds(out), QStringLiteral("Zoom"));
+        QCOMPARE(out.at(0).delta, 1);
+        out = r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, -1), clock);
+        QCOMPARE(out.at(0).delta, -1);
+        QCOMPARE(kinds(r.handle(ev("touchpad", "pinch", "", 0, 0, -1), clock)), QStringLiteral("Zoom"));
+        QCOMPARE(kinds(r.handle(ev("touch-screen", "pinch", "", 0, 0, 1), clock)), QStringLiteral("Zoom"));
+        out = r.handle(ev("keyboard", "key", "Ctrl++"), clock);
+        QCOMPARE(kinds(out), QStringLiteral("Zoom"));
+        QCOMPARE(out.at(0).delta, 1);
+        QCOMPARE(r.handle(ev("keyboard", "key", "Ctrl+="), clock).at(0).delta, 1);
+        QCOMPARE(r.handle(ev("keyboard", "key", "Ctrl+-"), clock).at(0).delta, -1);
+        QCOMPARE(r.activeInput(), std::string("mouse")); // zoom switches no mode, as on a pie
+
+        // Over any other surface, with no pie open, the input stays its own.
+        QVERIFY(r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 1), elsewhere).empty());
+        QVERIFY(r.handle(ev("touchpad", "pinch", "", 0, 0, 1), elsewhere).empty());
+        QVERIFY(r.handle(ev("keyboard", "key", "Ctrl++"), elsewhere).empty());
+        QVERIFY(r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 1), false).empty()); // the old overload: not on the clock
+
+        // A plain wheel on the clock is not zoom; a pen has no zoom (rule 1.15).
+        QVERIFY(r.handle(ev("mouse", "scroll", "", 0, 0, 1), clock).empty());
+        QVERIFY(r.handle(ev("pen", "pinch", "", 0, 0, 1), clock).empty());
+
+        // With a pie open, the pie zooms: the open rows win, once.
+        QCOMPARE(kinds(r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 1), pieOverClock)), QStringLiteral("Zoom"));
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Ctrl+-"), pieOverClock)), QStringLiteral("Zoom"));
+
+        // An older reader refuses the new value; this one reads it.
+        const char *doc = R"({"format":"org.ticktock.input-matrix","version":5,"rows":[{"input":"mouse","mode":"node-chain",
+            "bindings":[{"event":"scroll","control":"Ctrl","when":"timepiece","intent":"zoom"}]}]})";
+        QVERIFY(readMatrix(doc).matrix);
     }
 
     void rejectsBadDocuments()

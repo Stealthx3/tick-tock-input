@@ -134,6 +134,19 @@ void PieInputArea::loadMatrix()
     Q_EMIT matrixChanged();
 }
 
+bool PieInputArea::onTimepiece() const
+{
+    return m_onTimepiece;
+}
+
+void PieInputArea::setOnTimepiece(bool on)
+{
+    if (on != m_onTimepiece) {
+        m_onTimepiece = on;
+        Q_EMIT onTimepieceChanged();
+    }
+}
+
 bool PieInputArea::pieOpen() const
 {
     return m_controller && m_controller->property("open").toBool();
@@ -192,7 +205,7 @@ void PieInputArea::route(const RawEvent &raw)
         }
     }
     const std::string before = m_router->activeInput();
-    const std::vector<Intent> intents = m_router->handle(raw, PieState{pieOpen(), controlActive(), pullAimed()});
+    const std::vector<Intent> intents = m_router->handle(raw, PieState{pieOpen(), controlActive(), pullAimed(), m_onTimepiece});
     qCDebug(lcInput) << raw.device.c_str() << raw.event.c_str() << raw.control.c_str() << raw.x << raw.y << "->" << intents.size() << "intent(s)";
     if (m_router->activeInput() != before) {
         Q_EMIT activeInputChanged();
@@ -211,6 +224,11 @@ void PieInputArea::apply(const Intent &i)
     }
     if (i.kind == IntentKind::Overlay) {
         Q_EMIT overlayRequested();
+        return;
+    }
+    if (i.kind == IntentKind::Zoom && !pieOpen()) {
+        // Only `when: timepiece` zooms with no pie open: the clock's own zoom.
+        Q_EMIT timepieceZoomRequested(i.delta);
         return;
     }
     QObject *c = m_controller;

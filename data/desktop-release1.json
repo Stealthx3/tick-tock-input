@@ -1,9 +1,9 @@
 {
   "format": "org.ticktock.input-matrix",
-  "version": 4,
+  "version": 5,
   "device": "desktop",
   "release": 1,
-  "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), desktop rows in release 1 (plan section 2); artbook rules 1.2, 1.4, 1.11, 1.12, 1.15, 2.7, 2.9, 2.10, 5.7",
+  "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), desktop rows in release 1 (plan section 2); artbook rules 1.2, 1.4, 1.11, 1.12, 1.15 (and the bare Timepiece's zoom, the maintainer's decision of 1 December 2026), 2.7, 2.9, 2.10, 5.7",
   "rows": [
     {
       "input": "mouse",
@@ -19,6 +19,7 @@
         { "event": "press", "control": "left", "when": "open", "intent": "press", "activates": true },
         { "event": "release", "control": "left", "when": "open", "intent": "release", "note": "Release, or click; click a parent node" },
         { "event": "scroll", "control": "Ctrl", "when": "open", "intent": "zoom", "note": "Ctrl and the scroll wheel (rule 1.15)" },
+        { "event": "scroll", "control": "Ctrl", "when": "timepiece", "intent": "zoom", "note": "Ctrl and the scroll wheel over the bare Timepiece, no pie open (the maintainer's decision of 1 December 2026: the bare Timepiece zooms with no pie open; rule 1.15). Over any other surface Ctrl+wheel stays that surface's" },
         { "event": "scroll", "when": "control", "intent": "turn", "note": "The scroll wheel turns an open control, one tick per notch (rule 2.9; plate p. 38)" }
       ]
     },
@@ -37,6 +38,7 @@
         { "event": "release", "control": "left", "when": "open", "intent": "release", "note": "Release, or tap; tap a parent node" },
         { "event": "pinch", "when": "open", "intent": "zoom", "note": "A pinch (rule 1.15)" },
         { "event": "rotate", "when": "control", "intent": "twist", "note": "Two fingers twist an open control, anywhere on the pie (rule 2.9; plate p. 38)" },
+        { "event": "pinch", "when": "timepiece", "intent": "zoom", "note": "A pinch over the bare Timepiece, no pie open (the maintainer's decision of 1 December 2026: the bare Timepiece zooms with no pie open)" },
         { "event": "scroll", "when": "control", "intent": "turn", "note": "Two-finger scroll turns an open control as the wheel does (interpretation: the plates name the wheel, one finger and a twist)" },
         { "event": "gesture", "control": "pinch-out-4", "intent": "overlay", "note": "A four-finger pinch out opens or closes the widget overlay, anywhere (rule 5.7). KWin recognises it: the KWin script src/host/overlaygesture binds it and calls the Table's Summon(\"\"), so this line documents the binding and a change here needs the script changed too (open point)" }
       ]
@@ -65,6 +67,9 @@
         { "event": "key", "control": "Ctrl++", "when": "open", "intent": "zoom", "delta": 1, "note": "Ctrl with plus (rule 1.15)" },
         { "event": "key", "control": "Ctrl+=", "when": "open", "intent": "zoom", "delta": 1, "note": "Ctrl with plus, unshifted (interpretation)" },
         { "event": "key", "control": "Ctrl+-", "when": "open", "intent": "zoom", "delta": -1, "note": "Ctrl with minus (rule 1.15)" },
+        { "event": "key", "control": "Ctrl++", "when": "timepiece", "intent": "zoom", "delta": 1, "note": "Ctrl with plus while the bare Timepiece has the focus, no pie open (the maintainer's decision of 1 December 2026: the bare Timepiece zooms with no pie open)" },
+        { "event": "key", "control": "Ctrl+=", "when": "timepiece", "intent": "zoom", "delta": 1, "note": "Ctrl with plus, unshifted (interpretation)" },
+        { "event": "key", "control": "Ctrl+-", "when": "timepiece", "intent": "zoom", "delta": -1, "note": "Ctrl with minus on the bare Timepiece" },
         { "event": "key", "control": "Ctrl+*", "when": "open", "intent": "quick-select", "note": "Ctrl, Alt or Meta quick-select (which modifier carries what is an open point)" },
         { "event": "key", "control": "Alt+*", "when": "open", "intent": "quick-select" },
         { "event": "key", "control": "Meta+*", "when": "open", "intent": "quick-select" },
@@ -99,6 +104,7 @@
         { "event": "move", "when": "open", "intent": "aim", "activates": true, "note": "Drag toward a slice" },
         { "event": "release", "when": "open", "intent": "release", "note": "Lift; tap a parent node; a tap on the hub goes home" },
         { "event": "pinch", "when": "open", "intent": "zoom", "note": "A pinch (rule 1.15)" },
+        { "event": "pinch", "when": "timepiece", "intent": "zoom", "note": "A two-finger pinch on the bare Timepiece, no pie open (the maintainer's decision of 1 December 2026)" },
         { "event": "rotate", "when": "control", "intent": "twist", "note": "Two fingers twist an open control, anywhere on the pie (rule 2.9; plate p. 38)" }
       ]
     }

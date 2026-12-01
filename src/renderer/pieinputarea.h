@@ -42,6 +42,10 @@ class PieInputArea : public QQuickItem
     /// More matrix documents whose rows are added, such as
     /// controller-release2-draft.json (a draft no release 1 host loads).
     Q_PROPERTY(QStringList extraMatrixPaths READ extraMatrixPaths WRITE setExtraMatrixPaths NOTIFY matrixChanged)
+    /// The input over this area is over the bare Timepiece: with no pie open,
+    /// the matrix's `when: timepiece` bindings apply (format 5), and its zoom
+    /// comes as timepieceZoomRequested. The Timepiece's host sets it.
+    Q_PROPERTY(bool onTimepiece READ onTimepiece WRITE setOnTimepiece NOTIFY onTimepieceChanged)
     Q_PROPERTY(QString activeInput READ activeInput NOTIFY activeInputChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY matrixChanged)
 
@@ -55,6 +59,8 @@ public:
     void setMatrixPath(const QString &path);
     QStringList extraMatrixPaths() const;
     void setExtraMatrixPaths(const QStringList &paths);
+    bool onTimepiece() const;
+    void setOnTimepiece(bool on);
     QString activeInput() const;
     QString lastError() const;
 
@@ -82,6 +88,7 @@ Q_SIGNALS:
     void controllerChanged();
     void matrixChanged();
     void activeInputChanged();
+    void onTimepieceChanged();
     /// A summon intent: the host decides which menu (`kind` is "home" or
     /// "context") and calls the controller's summon. `mode` is PieController.Mode.
     void summonRequested(const QString &kind, qreal x, qreal y, bool held, int mode);
@@ -92,6 +99,9 @@ Q_SIGNALS:
     /// screen in use. In a session the KWin script (src/host/overlaygesture)
     /// does this itself; the signal serves a host that reports gestures here.
     void overlayRequested();
+    /// Zoom on the bare Timepiece, no pie open (format 5): grow (+) or shrink
+    /// (-) the clock by `delta` notches (rule 1.15).
+    void timepieceZoomRequested(int delta);
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;
@@ -129,6 +139,7 @@ private:
     QPointer<QObject> m_controller;
     QString m_matrixPath;
     QStringList m_extraMatrixPaths;
+    bool m_onTimepiece = false;
     QString m_lastError;
     std::unique_ptr<ticktock::input::InputRouter> m_router;
     bool m_pointerSeen = false;

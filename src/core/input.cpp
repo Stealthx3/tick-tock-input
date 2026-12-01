@@ -137,9 +137,10 @@ MatrixReadResult readMatrix(const std::string &json)
                 : when == "closed"     ? When::Closed
                 : when == "control"    ? When::Control
                 : when == "pull-slice" ? When::PullSlice
+                : when == "timepiece"  ? When::Timepiece
                                        : When::Any;
-            if (!when.empty() && when != "open" && when != "closed" && when != "control" && when != "pull-slice") {
-                r.errors.push_back(row.input + ": \"when\" must be open, closed, control or pull-slice");
+            if (!when.empty() && when != "open" && when != "closed" && when != "control" && when != "pull-slice" && when != "timepiece") {
+                r.errors.push_back(row.input + ": \"when\" must be open, closed, control, pull-slice or timepiece");
             }
             if (std::find(events.begin(), events.end(), b.event) == events.end()) {
                 r.errors.push_back(row.input + ": unknown event \"" + b.event + "\"");
@@ -185,6 +186,8 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
     const bool pieOpen = pie.open;
     const bool controlActive = pie.controlActive && pieOpen;
     const bool pullAimed = pie.pullAimed && pieOpen;
+    // The bare clock: zoom there must not take Ctrl+wheel from other surfaces.
+    const bool onTimepiece = pie.onTimepiece && !pieOpen;
     // A trigger taken as a button (zoom) acts once as it passes the threshold.
     bool triggerPressed = false;
     if (e.event == "trigger") {
@@ -214,7 +217,7 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
             continue;
         }
         if ((b.when == When::Open && !pieOpen) || (b.when == When::Closed && pieOpen) || (b.when == When::Control && !controlActive)
-            || (b.when == When::PullSlice && !pullAimed)) {
+            || (b.when == When::PullSlice && !pullAimed) || (b.when == When::Timepiece && !onTimepiece)) {
             continue;
         }
         if (b.activates && e.device != m_active) {

@@ -14,6 +14,7 @@
 #include <QQuickItem>
 #include <QSignalSpy>
 #include <QTest>
+#include <QWheelEvent>
 
 class MockController : public QObject
 {
@@ -94,10 +95,16 @@ class PieInputAreaTest : public QObject
         return std::unique_ptr<QQuickItem>(item);
     }
 
-    static void key(QQuickItem *item, int k)
+    static void key(QQuickItem *item, int k, Qt::KeyboardModifiers mods = Qt::NoModifier)
     {
-        QKeyEvent press(QEvent::KeyPress, k, Qt::NoModifier);
+        QKeyEvent press(QEvent::KeyPress, k, mods);
         QCoreApplication::sendEvent(item, &press);
+    }
+
+    static void ctrlWheel(QQuickItem *item, int notches)
+    {
+        QWheelEvent wheel(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120 * notches), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(item, &wheel);
     }
 
 private Q_SLOTS:
@@ -207,6 +214,47 @@ private Q_SLOTS:
         QVariantMap mouse;
         QMetaObject::invokeMethod(area.get(), "holdTiming", Q_RETURN_ARG(QVariantMap, mouse), Q_ARG(QString, QStringLiteral("mouse")));
         QVERIFY(mouse.isEmpty());
+    }
+
+    void timepieceZoom()
+    {
+        // Format 5: with no pie open, Ctrl and the wheel or Ctrl with plus or
+        // minus zoom the bare Timepiece, and only where the host says the
+        // input is over it.
+        MockController pie;
+        pie.open = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        QCOMPARE(area->property("lastError").toString(), QString());
+        QSignalSpy zoom(area.get(), SIGNAL(timepieceZoomRequested(int)));
+
+        ctrlWheel(area.get(), 1);
+        key(area.get(), Qt::Key_Plus, Qt::ControlModifier);
+        QCOMPARE(zoom.count(), 0); // not over the clock: nothing
+
+        area->setProperty("onTimepiece", true);
+        ctrlWheel(area.get(), 1);
+        ctrlWheel(area.get(), -1);
+        key(area.get(), Qt::Key_Minus, Qt::ControlModifier);
+        QCOMPARE(zoom.count(), 3);
+        QCOMPARE(zoom.at(0).at(0).toInt(), 1);
+        QCOMPARE(zoom.at(1).at(0).toInt(), -1);
+        QCOMPARE(zoom.at(2).at(0).toInt(), -1);
+        QCOMPARE(pie.calls, QStringList()); // the clock's zoom, not the pie's
+
+        // With a pie open, the pie zooms as before.
+        pie.open = true;
+        ctrlWheel(area.get(), 1);
+        QCOMPARE(zoom.count(), 3);
+        QCOMPARE(pie.calls, QStringList({QStringLiteral("zoomBy 1")}));
+
+        // A Timepiece's area with no controller works too.
+        auto bare = makeArea(nullptr);
+        QVERIFY(bare);
+        bare->setProperty("onTimepiece", true);
+        QSignalSpy bareZoom(bare.get(), SIGNAL(timepieceZoomRequested(int)));
+        ctrlWheel(bare.get(), 1);
+        QCOMPARE(bareZoom.count(), 1);
     }
 
     void overlayGesture()
