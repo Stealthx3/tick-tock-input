@@ -14,6 +14,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTouchEvent>
@@ -318,6 +319,73 @@ private Q_SLOTS:
         QTest::touchEvent(&window, screen.get()).release(0, QPoint(120, 50));
         QVERIFY(!pie.calls.contains(QStringLiteral("back")));
         QVERIFY2(pie.calls.contains(QStringLiteral("pointerReleased 120 50")), qPrintable(pie.calls.join(u';')));
+        area->setParentItem(nullptr);
+    }
+
+    void touchHoldSummonsAndChoosesOnRelease()
+    {
+        // The maintainer's answer to the pie navigation rule: holding the
+        // summoning input is the held activate. A touch held with no pie open
+        // asks for the context pie, held; lifted over a slice once the pie is
+        // open, that lift reaches the engine as a release, which chooses.
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockPointerController pie;
+        pie.open = false;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QSignalSpy summon(area.get(), SIGNAL(summonRequested(QString, qreal, qreal, bool, int)));
+
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50));
+        QTRY_COMPARE_WITH_TIMEOUT(summon.count(), 1, 1500);
+        QCOMPARE(summon.at(0).at(0).toString(), QStringLiteral("context"));
+        QCOMPARE(summon.at(0).at(3).toBool(), true); // held
+        pie.open = true; // the host opened it
+        QTest::touchEvent(&window, screen.get()).move(0, QPoint(120, 60));
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(120, 60));
+        QVERIFY2(pie.calls.contains(QStringLiteral("pointerReleased 120 60")), qPrintable(pie.calls.join(u';')));
+        QVERIFY(!pie.calls.contains(QStringLiteral("back")));
+        area->setParentItem(nullptr);
+    }
+
+    void mouseHeldSummonAndClick()
+    {
+        // The pie navigation rule's two paths with a mouse: a right press
+        // summons held and its release over a slice reaches the engine as a
+        // release; on an open pie a left click is a press and a release.
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockPointerController pie;
+        pie.open = false;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QSignalSpy summon(area.get(), SIGNAL(summonRequested(QString, qreal, qreal, bool, int)));
+
+        QTest::mousePress(&window, Qt::RightButton, Qt::NoModifier, QPoint(50, 50));
+        QCOMPARE(summon.count(), 1);
+        QCOMPARE(summon.at(0).at(0).toString(), QStringLiteral("context"));
+        QCOMPARE(summon.at(0).at(3).toBool(), true); // held
+        pie.open = true;
+        QTest::mouseMove(&window, QPoint(130, 50));
+        QTest::mouseRelease(&window, Qt::RightButton, Qt::NoModifier, QPoint(130, 50));
+        QVERIFY2(pie.calls.contains(QStringLiteral("pointerReleased 130 50")), qPrintable(pie.calls.join(u';')));
+        QVERIFY(!pie.calls.contains(QStringLiteral("back")));
+
+        pie.calls.clear();
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(140, 60));
+        const QStringList pressAndRelease = pie.calls.filter(QRegularExpression(QStringLiteral("^pointer(Pressed|Released)")));
+        QCOMPARE(pressAndRelease, QStringList({QStringLiteral("pointerPressed 140 60"), QStringLiteral("pointerReleased 140 60")}));
         area->setParentItem(nullptr);
     }
 
