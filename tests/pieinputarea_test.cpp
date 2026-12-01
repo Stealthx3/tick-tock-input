@@ -9,11 +9,14 @@
 
 #include <QCoreApplication>
 #include <QKeyEvent>
+#include <QPointingDevice>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTouchEvent>
 #include <QWheelEvent>
 
 class MockController : public QObject
@@ -52,6 +55,23 @@ public:
 };
 
 // What tick-tock-controls' ControlHost adds for open controls.
+// A controller that also records pointer presses and releases (the touch
+// screen's strokes).
+class MockPointerController : public MockController
+{
+    Q_OBJECT
+
+public:
+    Q_INVOKABLE void pointerPressed(qreal x, qreal y)
+    {
+        calls << QStringLiteral("pointerPressed %1 %2").arg(x).arg(y);
+    }
+    Q_INVOKABLE void pointerReleased(qreal x, qreal y)
+    {
+        calls << QStringLiteral("pointerReleased %1 %2").arg(x).arg(y);
+    }
+};
+
 class MockControlHost : public MockController
 {
     Q_OBJECT
@@ -264,6 +284,41 @@ private Q_SLOTS:
         QCOMPARE(area->acceptedMouseButtons(), Qt::AllButtons);
         key(area.get(), Qt::Key_Down);
         QCOMPARE(scroll.count(), 4);
+    }
+
+    void touchHoldOnAnOpenPie()
+    {
+        // Format 8, the pie navigation rule: on an open pie a press held
+        // still and lifted where it was cancels, and its lift chooses nothing;
+        // a hold that moves on is a stroke whose lift chooses (the hold path).
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockPointerController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const int holdMs = 500; // the touch screen row's hold (matrix data)
+
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50));
+        QTest::qWait(holdMs + 150);
+        QVERIFY(!pie.calls.contains(QStringLiteral("back"))); // not before the lift
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(52, 51));
+        QVERIFY(pie.calls.contains(QStringLiteral("back")));
+        QVERIFY(!pie.calls.join(u';').contains(QStringLiteral("pointerReleased")));
+
+        pie.calls.clear();
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50));
+        QTest::qWait(holdMs + 150);
+        QTest::touchEvent(&window, screen.get()).move(0, QPoint(120, 50));
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(120, 50));
+        QVERIFY(!pie.calls.contains(QStringLiteral("back")));
+        QVERIFY2(pie.calls.contains(QStringLiteral("pointerReleased 120 50")), qPrintable(pie.calls.join(u';')));
+        area->setParentItem(nullptr);
     }
 
     void altTapOpensTheMenuBar()
