@@ -10,7 +10,7 @@
       "mode": "node-chain",
       "source": "Desktop · Mouse",
       "bindings": [
-        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta at the pointer" },
+        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta at the pointer. Clicking the clock also opens home: the Timepiece handles that click itself, not the router (decided 1 December 2026)" },
         { "event": "move", "when": "open", "intent": "aim", "activates": true, "note": "Pointer direction from the hub" },
         { "event": "move", "when": "closed", "intent": "ignore", "activates": true },
         { "event": "press", "control": "right", "when": "closed", "intent": "summon-context", "activates": true, "note": "Right-click" },
@@ -28,7 +28,7 @@
       "mode": "node-chain",
       "source": "Desktop · Touchpad",
       "bindings": [
-        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta" },
+        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta. Tapping the clock also opens home: the Timepiece handles that click itself, not the router (decided 1 December 2026)" },
         { "event": "move", "when": "open", "intent": "aim", "activates": true, "note": "Pointer direction" },
         { "event": "move", "when": "closed", "intent": "ignore", "activates": true },
         { "event": "press", "control": "right", "when": "closed", "intent": "summon-context", "activates": true, "note": "Two-finger tap (libinput reports it as the right button)" },
@@ -81,7 +81,7 @@
       "mode": "node-chain",
       "source": "Desktop · Pen",
       "bindings": [
-        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap the clock, or Meta" },
+        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta. Tapping the clock also opens home: the Timepiece handles that click itself, not the router (decided 1 December 2026)" },
         { "event": "move", "when": "open", "intent": "aim", "activates": true, "note": "Pen direction" },
         { "event": "move", "when": "closed", "intent": "ignore", "activates": true },
         { "event": "press", "control": "barrel", "when": "closed", "intent": "summon-context", "activates": true, "note": "Barrel button" },
@@ -97,7 +97,7 @@
       "source": "Desktop · Touch screen (node chain is a guess, as on tablets)",
       "hold": { "ms": 500, "tolerance": 12, "isGuess": true, "note": "GUESS: the matrix says press and hold but gives no time or movement; about Plasma's touch long press. Hosts read this instead of hard-coding (tick-tock-context-pies' title bar hook, the Timepiece)" },
       "bindings": [
-        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Meta from a keyboard while touching; tapping the clock comes with the Timepiece" },
+        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Meta from a keyboard while touching. Tapping the clock also opens home: the Timepiece handles that click itself, not the router (decided 1 December 2026)" },
         { "event": "hold", "when": "closed", "intent": "summon-context", "activates": true, "note": "Press and hold" },
         { "event": "hold", "when": "open", "intent": "back", "activates": true, "note": "Press and hold cancels (back a level, then close, rule 1.12)" },
         { "event": "press", "when": "open", "intent": "press", "activates": true },
