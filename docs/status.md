@@ -100,9 +100,9 @@ Branch `scroll-list`, for tick-tock-notifications' recall (notifications#16; the
 - **PieInputArea**: `overList`, `listOlderUp`, `listScrollRequested(amount, unit)`. Over a list it takes no presses, touches or hover. With no pie open, keys and scrolls with no binding are no longer accepted, so they reach what lies below (Esc to recall's own handler).
 - **Tests**: `core.router` (`listScroll`), `renderer.pieinputarea` (`listScroll`).
 
-## Test fix: e2e.menubar-alt waits for its session (in review)
+## Test fix: e2e.menubar-alt on the shell's Arch CI: KWin crashed in the window switcher (#20 merged; follow-up in review)
 
-Branch `menubar-alt-test-race`. tick-tock-shell#35's Arch job failed the test with "Alt+Tab or Alt+F called ShowMenuBar", but its output does not show that: the menu session's result had no line after the chords at all, and the whole test took 4.5 s, less than its sleeps take, so KWin left early and the checks read the result while the orphaned session script was still writing. The test now waits for the session to finish, checks KWin is still there at its end, records a line after Alt+Tab alone, prints KWin's last lines unfiltered, and keeps its logs in `failed-logs/test-menubar-alt/` for CI's artifact. Not reproduced in the lab (Arch, KWin 6.8.3, Debug, six runs): why KWin left early on CI is still open.
+On tick-tock-shell#35's Arch job, #20's logs show KWin itself crashing (exit status 139, SIGSEGV) during Alt+Tab in both sessions, with no call from the script on the chords (the menu session has exactly the tap's one call throughout). The lab (same KWin 6.8.3) never crashes. Branch `menubar-alt-no-switcher-ui`: the test's kwinrc sets `[TabBox] ShowTabBox=false`, so Alt+Tab still goes through KWin's switcher (grab and walk) without drawing it. Passes in the lab; not yet seen on CI. Open: why KWin crashes drawing the switcher in that container (likely the switcher's QML under software GL there); a real session is not known to be affected.
 
 ## Next
 

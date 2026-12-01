@@ -54,7 +54,11 @@ run() {
         sed -i 's/return w\.hasApplicationMenu;/return true; \/\/ test: as if the window exported its menu bar/' "$pkg/contents/code/main.js"
         grep -q 'return true; // test' "$pkg/contents/code/main.js" || { echo "FAIL: the test could not stub exportsMenuBar()"; exit 1; }
     fi
-    printf '[Plugins]\n%sEnabled=true\n' "$id" >"$home/config/kwinrc"
+    # Alt+Tab still goes through KWin's window switcher (TabBox: its grab and
+    # its walk through the windows), but without drawing the switcher: on the
+    # shell's Arch CI container KWin crashed (SIGSEGV) showing it, which is
+    # not what this test is about.
+    printf '[Plugins]\n%sEnabled=true\n\n[TabBox]\nShowTabBox=false\n' "$id" >"$home/config/kwinrc"
     cat >"$home/session.sh" <<'SESSION'
 #!/bin/sh
 export QT_QPA_PLATFORM=wayland
