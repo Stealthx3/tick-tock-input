@@ -166,6 +166,8 @@ private Q_SLOTS:
         pie.calls.clear();
         QMetaObject::invokeMethod(area.get(), "gamepadButton", Q_ARG(QString, QStringLiteral("DpadLeft")), Q_ARG(bool, true));
         QMetaObject::invokeMethod(area.get(), "gamepadButton", Q_ARG(QString, QStringLiteral("A")), Q_ARG(bool, true));
+        QCOMPARE(pie.calls, QStringList({QStringLiteral("step -1")})); // A chooses as it is let go (version 8)
+        QMetaObject::invokeMethod(area.get(), "gamepadButton", Q_ARG(QString, QStringLiteral("A")), Q_ARG(bool, false));
         QCOMPARE(pie.calls, QStringList({QStringLiteral("step -1"), QStringLiteral("select")}));
     }
 

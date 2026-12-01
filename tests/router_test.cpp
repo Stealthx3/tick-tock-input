@@ -102,7 +102,8 @@ private Q_SLOTS:
         QTest::newRow("mouse click") << "mouse" << true << "mouse" << "release" << "left" << "Release" << "mouse";
         QTest::newRow("arrow steps and switches to rings") << "mouse" << true << "keyboard" << "key" << "Right" << "SetMode,Step" << "keyboard";
         QTest::newRow("moving the mouse switches back") << "keyboard" << true << "mouse" << "move" << "" << "SetMode,Aim" << "mouse";
-        QTest::newRow("Enter selects, no mode change") << "mouse" << true << "keyboard" << "key" << "Return" << "Select" << "mouse";
+        QTest::newRow("Enter pressed only holds (version 8)") << "mouse" << true << "keyboard" << "key" << "Return" << "" << "mouse";
+        QTest::newRow("Enter let go with no press seen: nothing") << "mouse" << true << "keyboard" << "key-release" << "Return" << "" << "mouse";
         QTest::newRow("quick-select") << "mouse" << true << "keyboard" << "key" << "Ctrl+X" << "QuickSelect" << "mouse";
         QTest::newRow("pen tip lift") << "pen" << true << "pen" << "release" << "tip" << "Release" << "pen";
         QTest::newRow("touch drag aims") << "touch-screen" << true << "touch-screen" << "move" << "" << "Aim" << "touch-screen";
@@ -231,7 +232,7 @@ private Q_SLOTS:
             {"touchpad", "press", "right", false, "SummonContext"}, {"touchpad", "move", "", true, "Aim"},
             {"touchpad", "release", "left", true, "Release"},       {"touchpad", "release", "right", true, "Back"},
             {"keyboard", "key-tap", "Meta", false, "SummonHome"},   {"keyboard", "key", "Menu", false, "SummonContext"},
-            {"keyboard", "key", "Right", true, "Step"},             {"keyboard", "key", "Return", true, "Select"},
+            {"keyboard", "key", "Right", true, "Step"},             {"keyboard", "key-release", "Return", true, "Select"},
             {"keyboard", "key", "Esc", true, "Back"},               {"pen", "press", "barrel", false, "SummonContext"},
             {"pen", "move", "", true, "Aim"},                       {"pen", "release", "tip", true, "Release"},
             {"pen", "press", "barrel", true, "Back"},               {"touch-screen", "hold", "", false, "SummonContext"},
@@ -240,6 +241,9 @@ private Q_SLOTS:
         };
         for (const Step &s : steps) {
             InputRouter router(desktop(), s.input); // already the active input: no mode change in the way
+            if (std::string(s.event) == "key-release") {
+                router.handle(ev(s.input, "key", s.control, 1, 1, 1), s.open); // pressed with the pie open (version 8)
+            }
             const auto out = router.handle(ev(s.input, s.event, s.control, 1, 1, 1), s.open);
             QVERIFY2(!out.empty(), QByteArray(QByteArray(s.input) + " " + s.event + " " + s.control).constData());
             QCOMPARE(kinds({out.back()}), QString::fromLatin1(s.expected));
@@ -331,7 +335,8 @@ private Q_SLOTS:
         // On a pie: the D-pad steps around the ring, A selects, B goes back.
         QCOMPARE(kinds(r.handle(ev("controller", "press", "DpadLeft"), true, false)), QStringLiteral("Step"));
         QCOMPARE(r.handle(ev("controller", "press", "DpadUp"), true, false).back().delta, -1);
-        QCOMPARE(kinds(r.handle(ev("controller", "press", "A"), true, false)), QStringLiteral("Select"));
+        QVERIFY(r.handle(ev("controller", "press", "A"), true, false).empty()); // A chooses as it is let go
+        QCOMPARE(kinds(r.handle(ev("controller", "release", "A"), true, false)), QStringLiteral("Select"));
         QVERIFY(r.handle(ev("controller", "press", "A"), false, false).empty()); // summons are release 2
     }
 
@@ -413,6 +418,36 @@ private Q_SLOTS:
             "bindings":[{"event":"key","control":"Down","when":"list","intent":"scroll-list","delta":1}]}]})").matrix);
     }
 
+    // Version 8, the maintainer's pie navigation rule: activate, or hold the
+    // activate key, move and let go. Enter (and the draft's A) choose as they
+    // are let go, and only if pressed with the pie open.
+    void activateOnRelease()
+    {
+        InputRouter r(desktop(), "keyboard");
+        // A tap: press, then let go.
+        QVERIFY(r.handle(ev("keyboard", "key", "Return"), true).empty());
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key-release", "Return"), true)), QStringLiteral("Select"));
+        // Hold Enter, step with the arrows, let go: it chooses where it is.
+        QVERIFY(r.handle(ev("keyboard", "key", "Return"), true).empty());
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Right"), true)), QStringLiteral("Step"));
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Right"), true)), QStringLiteral("Step"));
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key-release", "Return"), true)), QStringLiteral("Select"));
+        // Enter already down when the pie opened (an app's Enter): its
+        // release chooses nothing.
+        QVERIFY(r.handle(ev("keyboard", "key", "Return"), false).empty());
+        QVERIFY(r.handle(ev("keyboard", "key-release", "Return"), true).empty());
+        // The draft controller's A, the same.
+        InputRouter pad(withControllerDraft(), "controller");
+        QVERIFY(pad.handle(ev("controller", "press", "A"), true).empty());
+        QCOMPARE(kinds(pad.handle(ev("controller", "press", "DpadRight"), true)), QStringLiteral("Step"));
+        QCOMPARE(kinds(pad.handle(ev("controller", "release", "A"), true)), QStringLiteral("Select"));
+        QVERIFY(pad.handle(ev("controller", "press", "A"), false).empty());
+        QVERIFY(pad.handle(ev("controller", "release", "A"), true).empty());
+        // A release with no binding to choose with stays as it was: the
+        // mouse's release still reaches the engine's stroke.
+        QCOMPARE(kinds(r.handle(ev("mouse", "release", "left"), true)), QStringLiteral("Release"));
+    }
+
     // Version 2 documents are still read; a newer version is refused.
     void versions()
     {
@@ -422,7 +457,7 @@ private Q_SLOTS:
         QVERIFY(r2.matrix);
         InputRouter router(*r2.matrix, "keyboard");
         QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true, true)), QStringLiteral("Step"));
-        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":8,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":9,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         // Versions 3 and 4 documents are still read.
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":4,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);

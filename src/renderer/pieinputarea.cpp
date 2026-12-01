@@ -557,19 +557,30 @@ void PieInputArea::touchEvent(QTouchEvent *e)
             loadMatrix(); // for the row's hold timing
         }
         m_touchStart = p;
+        m_holdArmed = false;
         m_holdTimer.start(touchHoldMs(), this);
         notePointer(p);
         route({"touch-screen", "press", "", p.x(), p.y(), 0});
         break;
     case QEvent::TouchUpdate:
-        if (m_holdTimer.isActive() && QLineF(p, m_touchStart).length() > touchHoldTolerance()) {
+        if ((m_holdTimer.isActive() || m_holdArmed) && QLineF(p, m_touchStart).length() > touchHoldTolerance()) {
+            // Moved on: a stroke, not a hold (a hold that moves on chooses
+            // where it is lifted, the pie navigation rule).
             m_holdTimer.stop();
+            m_holdArmed = false;
         }
         route({"touch-screen", "move", "", p.x(), p.y(), 0});
         break;
     case QEvent::TouchEnd:
     case QEvent::TouchCancel:
         m_holdTimer.stop();
+        if (m_holdArmed) {
+            // Held still on an open pie and lifted where it was: the hold
+            // cancels, and its release chooses nothing.
+            m_holdArmed = false;
+            route({"touch-screen", "hold", "", m_touchStart.x(), m_touchStart.y(), 0});
+            break;
+        }
         route({"touch-screen", "release", "", p.x(), p.y(), 0});
         break;
     default:
@@ -582,6 +593,12 @@ void PieInputArea::timerEvent(QTimerEvent *e)
 {
     if (e->timerId() == m_holdTimer.timerId()) {
         m_holdTimer.stop();
+        if (pieOpen()) {
+            // On an open pie a hold only counts once it is lifted without
+            // moving (TouchEnd); one that moves on is the hold path's stroke.
+            m_holdArmed = true;
+            return;
+        }
         route({"touch-screen", "hold", "", m_touchStart.x(), m_touchStart.y(), 0});
         return;
     }
@@ -618,7 +635,14 @@ void PieInputArea::keyPressEvent(QKeyEvent *e)
 
 void PieInputArea::keyReleaseEvent(QKeyEvent *e)
 {
-    if (!pieOpen()) {
+    if (e->isAutoRepeat()) {
+        e->accept();
+        return;
+    }
+    // Version 8: Enter chooses as it is let go (the pie navigation rule).
+    const QString control = QKeySequence(e->keyCombination()).toString(QKeySequence::PortableText);
+    const bool open = pieOpen();
+    if (route({"keyboard", "key-release", control.toStdString(), 0, 0, 0}) == 0 && !open) {
         e->ignore();
         return;
     }

@@ -94,7 +94,7 @@ MatrixReadResult readMatrix(const std::string &json)
     static const std::vector<std::string> intents = {"summon-home", "summon-context", "aim",  "press", "release", "step",  "select", "back",
                                                      "zoom",        "quick-select",   "turn", "twist", "jump",    "pull",  "step2",  "overlay", "summon-menu-bar", "scroll-list",
                                                      "ignore"};
-    static const std::vector<std::string> events = {"move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold", "stick", "trigger", "gesture", "drag"};
+    static const std::vector<std::string> events = {"move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold", "stick", "trigger", "gesture", "drag", "key-release"};
     Matrix m;
     m.release = top.value(QStringLiteral("release")).toInt();
     m.device = str(top.value(QStringLiteral("device")));
@@ -219,6 +219,21 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
         return out;
     }
 
+    // Version 8, the pie navigation rule: activating on a release (Enter, a
+    // controller's A) counts only for a press made while a pie was open, so
+    // a key or button already down when a pie opens never chooses on its
+    // release. Hold it, move, let go: that chooses.
+    bool pressedWhileOpen = false;
+    if (e.event == "press" || e.event == "key") {
+        if (pieOpen) {
+            m_pressedWhileOpen.insert(key);
+        } else {
+            m_pressedWhileOpen.erase(key);
+        }
+    } else if (e.event == "release" || e.event == "key-release") {
+        pressedWhileOpen = m_pressedWhileOpen.erase(key) > 0;
+    }
+
     for (const Binding &b : row->bindings) {
         if (b.event != e.event || !controlMatches(b.control, e.control)) {
             continue;
@@ -226,6 +241,9 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
         if ((b.when == When::Open && !pieOpen) || (b.when == When::Closed && pieOpen) || (b.when == When::Control && !controlActive)
             || (b.when == When::PullSlice && !pullAimed) || (b.when == When::Timepiece && !onTimepiece)
             || (b.when == When::List && !overList)) {
+            continue;
+        }
+        if (b.intent == "select" && (e.event == "release" || e.event == "key-release") && !pressedWhileOpen) {
             continue;
         }
         if (b.activates && e.device != m_active) {

@@ -104,6 +104,10 @@ Branch `scroll-list`, for tick-tock-notifications' recall (notifications#16; the
 
 Branch `menubar-alt-test-race`. tick-tock-shell#35's Arch job failed the test with "Alt+Tab or Alt+F called ShowMenuBar", but its output does not show that: the menu session's result had no line after the chords at all, and the whole test took 4.5 s, less than its sleeps take, so KWin left early and the checks read the result while the orphaned session script was still writing. The test now waits for the session to finish, checks KWin is still there at its end, records a line after Alt+Tab alone, prints KWin's last lines unfiltered, and keeps its logs in `failed-logs/test-menubar-alt/` for CI's artifact. Not reproduced in the lab (Arch, KWin 6.8.3, Debug, six runs): why KWin left early on CI is still open.
 
+## Matrix format version 8: the pie navigation rule (in review)
+
+Branch `activate-on-release`. The maintainer's rule of 1 December 2026: summon → aim → activate, or summon → hold activate → aim → let go; movement alone never chooses, pull slices excepted. Audit of every row, agreed with tick-tock-pie-engine (which removes its one movement commit, the node chain's submenu at rim + commit distance): no input row selects on movement or distance. Changes: Enter and the draft controller's A choose as they are let go (`key-release`, `release`), only for a press made with the pie open, so holding them while stepping and letting go chooses; on a touch screen a hold on an open pie cancels only when lifted without moving, and a hold that moves on is a stroke. Held summons keep handing their release to the engine (one-stroke choice). Tests: `core.router` (`activateOnRelease`, the table, the done check), `renderer.pieinputarea` (the controller's A).
+
 ## Next
 
 - In flight: scrolling a list (format 7, for notifications). Formats 3 to 5, the done-check test, `modeFor`, whole-notch zoom from a scroll, keydown and keyup, and the overlay gesture are merged. The Timepiece wires its side to `onTimepiece` and `timepieceZoomRequested`. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; the Timepiece and the Table switch to `ticktock-fake-input`'s keydown and keyup.
@@ -133,7 +137,7 @@ Branch `menubar-alt-test-race`. tick-tock-shell#35's Arch job failed the test wi
 
 ## Interface needs
 
-- The matrix data is a shared interface (format version 7). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
+- The matrix data is a shared interface (format version 8). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
 - From tick-tock-controls: `ControlHost.aim(angle, tilt)`, `pull(amount)` and `step2(delta)`, called by name; and (format 4) a `pullAimed` property, true while the open pie's aimed slice is an enabled pull slice, so the trigger can pull it.
 - For hosts that open a pie outside a `PieInputArea` (the Table's widget pie): `ModuleInfo.modeFor(input)` for the `mode` to pass, and `ModuleInfo.holdTiming(input)`.
 - For hosts that time a press and hold (tick-tock-context-pies' title bar hook, the Timepiece): read the row's timing from `PieInputArea.holdTiming(input)` or `Matrix::holdTiming`, or the `hold` object in the installed `desktop-release1.json`.
