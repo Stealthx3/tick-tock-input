@@ -1,6 +1,6 @@
 {
   "format": "org.ticktock.input-matrix",
-  "version": 6,
+  "version": 7,
   "device": "desktop",
   "release": 1,
   "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), desktop rows in release 1 (plan section 2); artbook rules 1.2, 1.4, 1.11, 1.12, 1.15 (and the bare Timepiece's zoom, the maintainer's decision of 1 December 2026), 2.7, 2.9, 2.10, 5.7",
@@ -10,6 +10,9 @@
       "mode": "node-chain",
       "source": "Desktop · Mouse",
       "bindings": [
+        { "event": "scroll", "control": "Ctrl", "when": "list", "intent": "ignore", "note": "Ctrl and the wheel over a list: not the list's (no zoom there)" },
+        { "event": "scroll", "when": "list", "intent": "scroll-list", "unit": "rows", "note": "The wheel scrolls a list a row per notch, the usual way (the maintainer's decision of 1 December 2026: the scroll gesture each input has)" },
+        { "event": "drag", "control": "left", "when": "list", "intent": "scroll-list", "unit": "pixels", "note": "Dragging scrolls a list. The list's own drag handler does it, so taps still reach its rows; this line documents it" },
         { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta at the pointer. Clicking the clock also opens home: the Timepiece handles that click itself, not the router (decided 1 December 2026)" },
         { "event": "move", "when": "open", "intent": "aim", "activates": true, "note": "Pointer direction from the hub" },
         { "event": "move", "when": "closed", "intent": "ignore", "activates": true },
@@ -28,6 +31,9 @@
       "mode": "node-chain",
       "source": "Desktop · Touchpad",
       "bindings": [
+        { "event": "scroll", "control": "Ctrl", "when": "list", "intent": "ignore", "note": "Ctrl and the wheel over a list: not the list's (no zoom there)" },
+        { "event": "scroll", "when": "list", "intent": "scroll-list", "unit": "pixels", "note": "A two-finger scroll moves a list by its pixels, the usual way (the maintainer's decision of 1 December 2026: the scroll gesture each input has)" },
+        { "event": "drag", "control": "left", "when": "list", "intent": "scroll-list", "unit": "pixels", "note": "Dragging scrolls a list; the list's own drag handler (documentation)" },
         { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta. Tapping the clock also opens home: the Timepiece handles that click itself, not the router (decided 1 December 2026)" },
         { "event": "move", "when": "open", "intent": "aim", "activates": true, "note": "Pointer direction" },
         { "event": "move", "when": "closed", "intent": "ignore", "activates": true },
@@ -48,6 +54,12 @@
       "mode": "child-ring",
       "source": "Desktop · Keyboard only",
       "bindings": [
+        { "event": "key", "control": "Up", "when": "list", "intent": "scroll-list", "unit": "rows", "delta": -1, "note": "Up moves a list a row toward the top of the screen" },
+        { "event": "key", "control": "Down", "when": "list", "intent": "scroll-list", "unit": "rows", "delta": 1, "note": "Down moves a list a row toward the bottom" },
+        { "event": "key", "control": "PgUp", "when": "list", "intent": "scroll-list", "unit": "pages", "delta": -1, "note": "Page Up moves a list a page toward the top" },
+        { "event": "key", "control": "PgDown", "when": "list", "intent": "scroll-list", "unit": "pages", "delta": 1, "note": "Page Down moves a list a page toward the bottom" },
+        { "event": "key", "control": "Home", "when": "list", "intent": "scroll-list", "unit": "ends", "delta": -1, "note": "Home goes to the newest entry" },
+        { "event": "key", "control": "End", "when": "list", "intent": "scroll-list", "unit": "ends", "delta": 1, "note": "End goes to the oldest entry" },
         { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta at the focused item. PLACEHOLDER: at the pointer until the focus position is known" },
         { "event": "key-tap", "control": "Alt", "when": "closed", "intent": "summon-menu-bar", "note": "Alt tapped alone opens the focused app's menu bar as a pie at the pointer, for apps that export it (rule 2.36). In a session the KWin script tick-tock-menubar-alt delivers it to tick-tock-context-pies; the app sees the Alt tap too" },
         { "event": "key", "control": "Menu", "when": "closed", "intent": "summon-context", "activates": true, "note": "Menu key at the focus or caret" },
@@ -82,6 +94,7 @@
       "mode": "node-chain",
       "source": "Desktop · Pen",
       "bindings": [
+        { "event": "drag", "control": "tip", "when": "list", "intent": "scroll-list", "unit": "pixels", "note": "Dragging the tip scrolls a list; the list's own drag handler (documentation)" },
         { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta. Tapping the clock also opens home: the Timepiece handles that click itself, not the router (decided 1 December 2026)" },
         { "event": "move", "when": "open", "intent": "aim", "activates": true, "note": "Pen direction" },
         { "event": "move", "when": "closed", "intent": "ignore", "activates": true },
@@ -98,6 +111,7 @@
       "source": "Desktop · Touch screen (node chain is a guess, as on tablets)",
       "hold": { "ms": 500, "tolerance": 12, "isGuess": true, "note": "GUESS: the matrix says press and hold but gives no time or movement; about Plasma's touch long press. Hosts read this instead of hard-coding (tick-tock-context-pies' title bar hook, the Timepiece)" },
       "bindings": [
+        { "event": "drag", "when": "list", "intent": "scroll-list", "unit": "pixels", "note": "A one-finger drag scrolls a list; the list's own drag handler (documentation)" },
         { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Meta from a keyboard while touching. Tapping the clock also opens home: the Timepiece handles that click itself, not the router (decided 1 December 2026)" },
         { "event": "hold", "when": "closed", "intent": "summon-context", "activates": true, "note": "Press and hold" },
         { "event": "hold", "when": "open", "intent": "back", "activates": true, "note": "Press and hold cancels (back a level, then close, rule 1.12)" },
