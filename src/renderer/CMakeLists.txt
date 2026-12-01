@@ -5,6 +5,7 @@
 # never on Plasma.
 ecm_add_qml_module(TickTockInputQml URI "org.ticktock.input" VERSION 0.1 GENERATE_PLUGIN_SOURCE)
 target_sources(TickTockInputQml PRIVATE
+    matrixfile.cpp matrixfile.h
     moduleinfo.cpp moduleinfo.h
     pieinputarea.cpp pieinputarea.h
 )

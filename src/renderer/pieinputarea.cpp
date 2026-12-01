@@ -2,18 +2,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "pieinputarea.h"
+#include "matrixfile.h"
 
 #include <QFile>
 #include <QLoggingCategory>
 #include <QKeySequence>
 #include <QNativeGestureEvent>
 #include <QPointingDevice>
-#include <QStandardPaths>
 
 #include <algorithm>
 #include <cmath>
 
 using namespace ticktock::input;
+using ticktock::input::qml::defaultMatrixPath;
 
 // QT_LOGGING_RULES="org.ticktock.input.debug=true" logs every routed event.
 Q_LOGGING_CATEGORY(lcInput, "org.ticktock.input", QtWarningMsg)
@@ -28,13 +29,6 @@ constexpr qreal fallbackHoldTolerance = 12;
 // gamepad dead zones are 10 to 20%; no design document sets one.
 constexpr qreal stickDeadZone = 0.15;
 
-QString defaultMatrixPath()
-{
-    if (const QByteArray env = qgetenv("TICKTOCK_INPUT_MATRIX"); !env.isEmpty()) {
-        return QString::fromLocal8Bit(env);
-    }
-    return QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("tick-tock/input/desktop-release1.json"));
-}
 } // namespace
 
 PieInputArea::PieInputArea(QQuickItem *parent)
@@ -180,14 +174,15 @@ QVariantMap PieInputArea::holdTiming(const QString &input)
     if (!m_router) {
         loadMatrix();
     }
-    const HoldTiming *h = m_router ? m_router->matrix().holdTiming(input.toStdString()) : nullptr;
-    if (!h) {
-        return {};
+    return qml::holdTiming(m_router ? &m_router->matrix() : nullptr, input);
+}
+
+int PieInputArea::modeFor(const QString &input)
+{
+    if (!m_router) {
+        loadMatrix();
     }
-    return {{QStringLiteral("ms"), h->ms},
-            {QStringLiteral("tolerance"), h->tolerance},
-            {QStringLiteral("isGuess"), h->isGuess},
-            {QStringLiteral("note"), QString::fromStdString(h->note)}};
+    return qml::modeFor(m_router ? &m_router->matrix() : nullptr, input);
 }
 
 bool PieInputArea::controllerHas(const char *signature) const
@@ -217,7 +212,7 @@ void PieInputArea::route(const RawEvent &raw)
 
 void PieInputArea::apply(const Intent &i)
 {
-    const int mode = i.mode == PieMode::ChildRing ? 1 : 0;
+    const int mode = qml::controllerMode(i.mode);
     if (i.kind == IntentKind::SummonHome || i.kind == IntentKind::SummonContext) {
         Q_EMIT summonRequested(i.kind == IntentKind::SummonHome ? QStringLiteral("home") : QStringLiteral("context"), i.x, i.y, i.held, mode);
         return;
