@@ -63,6 +63,10 @@ Asked by the integration session; additive, and versions 1 to 3 still read (`doc
 
  `ticktock-fake-input` gains `keydown K` and `keyup K`, so end-to-end tests can hold a chord such as Meta+Space (asked for by the Timepiece and the Table, which carry TEMPORARY copies of the driver until this merges; tick-tock-shell's Follow-ups). The first test now taps Meta as `keydown 125`, a pause, `keyup 125`. Passes in the lab on Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04).
 
+## Test: every release 1 row covers the done check (in review)
+
+Branch `done-check-test`. `core.router` (`everyRowCoversTheDoneCheck`) reads the data and checks that each of the five release 1 rows can summon, aim, select and go back on its own device, then drives each step through the router, so a matrix edit that drops one fails. Home from a pointer alone is clicking or tapping the clock, which the Timepiece handles, not the router (open point 17). Passes in the lab (Plasma-free).
+
 ## Next
 
 - In flight: whole-notch zoom from a scroll (a high-resolution wheel or a touchpad zoomed a full notch per fractional report). Formats 3 to 5, keydown and keyup, and the overlay gesture are merged. The Timepiece wires its side to `onTimepiece` and `timepieceZoomRequested`. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; the Timepiece and the Table switch to `ticktock-fake-input`'s keydown and keyup.
@@ -86,6 +90,7 @@ Asked by the integration session; additive, and versions 1 to 3 still read (`doc
 14. **Hold timing values**: the touch screen's 500 ms and 12 px are guesses; tick-tock-context-pies' title bar hook used 8 px, and the Timepiece holds 600 ms before a drag (a drag start, not the matrix's press and hold, so it may keep its own). The pen has no press and hold in the matrix (its context trigger is the barrel button), so no pen timing; the title bar hook's pen hold is outside the matrix (design question).
 15. **The trigger on a pie** pulls an aimed pull slice, else zooms (interpretation for the artbook); a trigger counts as pressed past half its travel (placeholder).
 16. **Zoom on the bare Timepiece**: rule 1.15 speaks of an open pie only; the maintainer's decision of 1 December 2026 extends zoom to the bare clock, to be carried into the artbook. The pen has no zoom (neither on a pie nor on the clock); whether it gets one is for the matrix.
+17. **Home from the clock**: the matrix's "click the clock" (mouse), "tap the clock" (touchpad, pen, touch screen) summon home, but no row binds them: the Timepiece opens home from its own click. The rows' `key-tap Meta` lines never match for a pointer (Meta comes from the keyboard), so they only document. Recommended default: keep it that way (the Timepiece owns the clock's click) and mark those lines as documentation, unless home from the clock should go through the router too (then a `when: timepiece` press binding, format 5 already allows it).
 
 ## Interface needs
 

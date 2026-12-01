@@ -190,6 +190,62 @@ private Q_SLOTS:
         QCOMPARE(router.handle(ev("touchpad", "pinch", "", 0, 0, 1), true).at(0).delta, 1);
     }
 
+    // README "Done when": every release 1 row summons, aims, selects and goes
+    // back with no other device, read from the data so an edit that drops one
+    // fails here. Home from a pointer alone is the Timepiece's (clicking or
+    // tapping the clock, outside the router); the keyboard's is Meta.
+    void everyRowCoversTheDoneCheck()
+    {
+        const Matrix m = desktop();
+        const QStringList rows{QStringLiteral("mouse"), QStringLiteral("touchpad"), QStringLiteral("keyboard"), QStringLiteral("pen"), QStringLiteral("touch-screen")};
+        QCOMPARE(int(m.rows.size()), int(rows.size()));
+        for (const MatrixRow &row : m.rows) {
+            QVERIFY2(rows.contains(QString::fromStdString(row.input)), row.input.c_str());
+            auto has = [&](std::initializer_list<const char *> intents, std::initializer_list<When> whens) {
+                for (const Binding &b : row.bindings) {
+                    for (const char *i : intents) {
+                        for (When w : whens) {
+                            if (b.intent == i && b.when == w) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+                return false;
+            };
+            const QByteArray name = QByteArray::fromStdString(row.input);
+            QVERIFY2(has({"summon-context", "summon-home"}, {When::Closed, When::Any}), QByteArray(name + ": no summon").constData());
+            QVERIFY2(has({"aim", "step"}, {When::Open}), QByteArray(name + ": no aim").constData());
+            QVERIFY2(has({"release", "select"}, {When::Open}), QByteArray(name + ": no select").constData());
+            QVERIFY2(has({"back"}, {When::Open}), QByteArray(name + ": no back").constData());
+        }
+        // The same, through the router, one device at a time.
+        struct Step {
+            const char *input, *event, *control;
+            bool open;
+            const char *expected;
+        };
+        const Step steps[] = {
+            {"mouse", "press", "right", false, "SummonContext"},     {"mouse", "move", "", true, "Aim"},
+            {"mouse", "release", "left", true, "Release"},          {"mouse", "release", "right", true, "Back"},
+            {"touchpad", "press", "right", false, "SummonContext"}, {"touchpad", "move", "", true, "Aim"},
+            {"touchpad", "release", "left", true, "Release"},       {"touchpad", "release", "right", true, "Back"},
+            {"keyboard", "key-tap", "Meta", false, "SummonHome"},   {"keyboard", "key", "Menu", false, "SummonContext"},
+            {"keyboard", "key", "Right", true, "Step"},             {"keyboard", "key", "Return", true, "Select"},
+            {"keyboard", "key", "Esc", true, "Back"},               {"pen", "press", "barrel", false, "SummonContext"},
+            {"pen", "move", "", true, "Aim"},                       {"pen", "release", "tip", true, "Release"},
+            {"pen", "press", "barrel", true, "Back"},               {"touch-screen", "hold", "", false, "SummonContext"},
+            {"touch-screen", "move", "", true, "Aim"},              {"touch-screen", "release", "", true, "Release"},
+            {"touch-screen", "hold", "", true, "Back"},
+        };
+        for (const Step &s : steps) {
+            InputRouter router(desktop(), s.input); // already the active input: no mode change in the way
+            const auto out = router.handle(ev(s.input, s.event, s.control, 1, 1, 1), s.open);
+            QVERIFY2(!out.empty(), QByteArray(QByteArray(s.input) + " " + s.event + " " + s.control).constData());
+            QCOMPARE(kinds({out.back()}), QString::fromLatin1(s.expected));
+        }
+    }
+
     // README "Done when": a change to the matrix is an edit to data, not code.
     void controlsTurn()
     {
