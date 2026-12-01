@@ -20,9 +20,18 @@ What this project adds:
 
 Open points it adds: keys on a control (Up raises, Page Up jumps up; guesses); a two-finger scroll turns like the wheel (interpretation); two fingers on a touch screen drop the stroke the first one began (interpretation); the touchpad twist's sign and units need a real touchpad.
 
-## Matrix format version 4: hold timing; the trigger on a pie (in review)
+## Matrix format version 5: zoom on the bare Timepiece (in review)
 
-Branch `matrix-v4-hold`. Asked by the integration session; additive, and versions 1 to 3 still read (`docs/matrix-data.md`, version table):
+Branch `timepiece-zoom`. The maintainer's decision of 1 December 2026, asked by the integration session for the Timepiece; additive, and versions 1 to 4 still read:
+
+- **`when: timepiece`**: with no pie open and the input over the bare Timepiece, the zoom rows apply: Ctrl and the wheel (mouse), a pinch (touchpad and touch screen), Ctrl with plus, = or minus (keyboard, while the Timepiece has the focus). The pen has no zoom in rule 1.15 or the matrix, so none here (open point 16). With a pie open, the pie zooms as before.
+- **No conflicts**: the rows match only when the host says the input is over the Timepiece (`PieState::onTimepiece` in core, `PieInputArea.onTimepiece` in QML); over any other surface Ctrl and the wheel stay that surface's.
+- **`PieInputArea`** gives such a zoom as `timepieceZoomRequested(delta)` (±1 a notch), not to the pie's controller; it works with no controller set.
+- **Tests**: `core.router` (`timepieceZoom`, versions); `renderer.pieinputarea` (`timepieceZoom`). Passes in the lab: Plasma-free 3/3, Plasma 6.8 (Arch) 6/6 and 6.6 LTS (Ubuntu) 5/5, e2e included.
+
+## Matrix format version 4: hold timing; the trigger on a pie: merged (#11)
+
+Asked by the integration session; additive, and versions 1 to 3 still read (`docs/matrix-data.md`, version table):
 
 - **Hold timing per row** (`hold: {ms, tolerance, isGuess, note}`), read in core (`Matrix::holdTiming`) and QML (`PieInputArea.holdTiming(input)`), so hosts stop hard-coding a hold. The touch screen: 500 ms within 12 px, marked guesses (the design documents give none); `PieInputArea` now times its touch hold from it. The release 2 draft's controller: 2 s (given by the matrix).
 - **The trigger on an open pie** (release 2 draft; tick-tock-controls' open point 22): `when: pull-slice` (the controller's `pullAimed` property); the right trigger pulls an aimed pull slice and otherwise zooms in; the left trigger zooms out; a trigger zooms once each time it passes half its travel (placeholder). Marked as an interpretation for the artbook.
@@ -52,7 +61,7 @@ Branch `matrix-v4-hold`. Asked by the integration session; additive, and version
 
 ## Next
 
-- Nothing in flight: matrix format 3, keydown and keyup, and the overlay gesture are merged. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; the Timepiece and the Table switch to `ticktock-fake-input`'s keydown and keyup.
+- In flight: matrix format 5 (zoom on the bare Timepiece). Formats 3 and 4, keydown and keyup, and the overlay gesture are merged. The Timepiece wires its side to `onTimepiece` and `timepieceZoomRequested`. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; the Timepiece and the Table switch to `ticktock-fake-input`'s keydown and keyup.
 - M3: the remaining work on the five rows (pen and touch screen on real hardware, the three-finger press, KWin's touchpad gestures).
 
 ## Open points
@@ -72,12 +81,14 @@ Branch `matrix-v4-hold`. Asked by the integration session; additive, and version
 13. **A held pinch** (rule 5.7: held, the overlay opens on every screen) is not told apart from a tap: KWin reports a pinch once it completes. Press and Release on the router could carry it if a hold is defined for a pinch (design question).
 14. **Hold timing values**: the touch screen's 500 ms and 12 px are guesses; tick-tock-context-pies' title bar hook used 8 px, and the Timepiece holds 600 ms before a drag (a drag start, not the matrix's press and hold, so it may keep its own). The pen has no press and hold in the matrix (its context trigger is the barrel button), so no pen timing; the title bar hook's pen hold is outside the matrix (design question).
 15. **The trigger on a pie** pulls an aimed pull slice, else zooms (interpretation for the artbook); a trigger counts as pressed past half its travel (placeholder).
+16. **Zoom on the bare Timepiece**: rule 1.15 speaks of an open pie only; the maintainer's decision of 1 December 2026 extends zoom to the bare clock, to be carried into the artbook. The pen has no zoom (neither on a pie nor on the clock); whether it gets one is for the matrix.
 
 ## Interface needs
 
-- The matrix data is a shared interface (format version 4, in review). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
+- The matrix data is a shared interface (format version 5, in review; 4 merged). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
 - From tick-tock-controls: `ControlHost.aim(angle, tilt)`, `pull(amount)` and `step2(delta)`, called by name; and (format 4) a `pullAimed` property, true while the open pie's aimed slice is an enabled pull slice, so the trigger can pull it.
 - For hosts that time a press and hold (tick-tock-context-pies' title bar hook, the Timepiece): read the row's timing from `PieInputArea.holdTiming(input)` or `Matrix::holdTiming`, or the `hold` object in the installed `desktop-release1.json`.
 - For tick-tock-shell: the Tick-Tock session enables the KWin script `tick-tock-overlay-gesture` (`[Plugins] tick-tock-overlay-gestureEnabled=true` in kwinrc, or KWin's scripting D-Bus); it is off by default so installing it does not change a plain Plasma session.
+- For the Timepiece (format 5): a `PieInputArea` over the bare clock with `onTimepiece` true while the input is over it (or always, for an area that is only the clock), handling `timepieceZoomRequested(delta)`; keyboard zoom needs that area to have the focus.
 - From tick-tock-table: `org.ticktock.Table.Overlay.Summon(output)` on plasmashell's connection, as documented there.
 - From tick-tock-pie-engine: `PieController`'s invokable methods (`pointerMoved`, `pointerPressed`, `pointerReleased`, `step`, `select`, `back`, `zoomBy`, `quickSelect`) and its `mode` and `open` properties, used by name.

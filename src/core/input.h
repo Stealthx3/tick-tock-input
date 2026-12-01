@@ -68,7 +68,9 @@ struct Intent {
 /// When a binding applies. Control: a control is open in the pie's place
 /// (rule 2.7); Open also matches then. PullSlice: a pie is open and its aimed
 /// slice is a pull slice (rule 2.14; version 4); Open also matches then.
-enum class When { Any, Open, Closed, Control, PullSlice };
+/// Timepiece: no pie is open and the input is over the bare Timepiece
+/// (version 5); Closed also matches then.
+enum class When { Any, Open, Closed, Control, PullSlice, Timepiece };
 
 struct Binding {
     std::string event;
@@ -113,7 +115,7 @@ struct Matrix {
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";
-inline constexpr int MatrixFormatVersion = 4;
+inline constexpr int MatrixFormatVersion = 5;
 
 struct MatrixReadResult {
     std::optional<Matrix> matrix;
@@ -128,6 +130,7 @@ struct PieState {
     bool open = false; ///< A pie is open.
     bool controlActive = false; ///< A control is open in its place.
     bool pullAimed = false; ///< Its aimed slice is a pull slice (rule 2.14).
+    bool onTimepiece = false; ///< The input is over the Timepiece (only counts with no pie open).
 };
 
 /// A trigger counts as pressed past this much of its travel, for intents that
