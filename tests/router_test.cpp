@@ -49,7 +49,7 @@ QString kinds(const std::vector<Intent> &intents)
 {
     QStringList s;
     for (const Intent &i : intents) {
-        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay"};
+        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay", "SummonMenuBar"};
         s << QString::fromLatin1(names[int(i.kind)]);
     }
     return s.join(QLatin1Char(','));
@@ -345,6 +345,24 @@ private Q_SLOTS:
         QVERIFY(r.handle(ev("touchpad", "gesture", "pinch-in-4"), false).empty());
     }
 
+    // Version 6, rule 2.36: Alt tapped alone with no pie open opens the menu
+    // bar's pie at the pointer; it switches no mode. With a pie open it is held
+    // (Alt combinations are the pie's quick-selects).
+    void altTapOpensTheMenuBar()
+    {
+        InputRouter r(desktop());
+        auto out = r.handle(ev("keyboard", "key-tap", "Alt", 300, 200), false);
+        QCOMPARE(kinds(out), QStringLiteral("SummonMenuBar"));
+        QCOMPARE(out.back().x, 300.0);
+        QCOMPARE(out.back().y, 200.0);
+        QCOMPARE(r.activeInput(), std::string("mouse"));
+        QVERIFY(r.handle(ev("keyboard", "key-tap", "Alt"), true).empty());
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Alt+F"), true)), QStringLiteral("QuickSelect"));
+        // A version 5 reader would refuse the new intent; this one reads it.
+        QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":6,"rows":[{"input":"keyboard","mode":"child-ring",
+            "bindings":[{"event":"key-tap","control":"Alt","when":"closed","intent":"summon-menu-bar"}]}]})").matrix);
+    }
+
     // Version 2 documents are still read; a newer version is refused.
     void versions()
     {
@@ -354,7 +372,7 @@ private Q_SLOTS:
         QVERIFY(r2.matrix);
         InputRouter router(*r2.matrix, "keyboard");
         QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true, true)), QStringLiteral("Step"));
-        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":6,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":7,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         // Versions 3 and 4 documents are still read.
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":4,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);

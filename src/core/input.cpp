@@ -92,7 +92,7 @@ MatrixReadResult readMatrix(const std::string &json)
         return r;
     }
     static const std::vector<std::string> intents = {"summon-home", "summon-context", "aim",  "press", "release", "step",  "select", "back",
-                                                     "zoom",        "quick-select",   "turn", "twist", "jump",    "pull",  "step2",  "overlay",
+                                                     "zoom",        "quick-select",   "turn", "twist", "jump",    "pull",  "step2",  "overlay", "summon-menu-bar",
                                                      "ignore"};
     static const std::vector<std::string> events = {"move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold", "stick", "trigger", "gesture"};
     Matrix m;
@@ -306,6 +306,8 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
             i.amount = std::clamp(e.amount, 0.0, 1.0);
         } else if (b.intent == "overlay") {
             i.kind = IntentKind::Overlay;
+        } else if (b.intent == "summon-menu-bar") {
+            i.kind = IntentKind::SummonMenuBar;
         }
         out.push_back(i);
         return out; // The first matching binding wins.

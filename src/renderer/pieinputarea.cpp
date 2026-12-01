@@ -221,6 +221,10 @@ void PieInputArea::apply(const Intent &i)
         Q_EMIT overlayRequested();
         return;
     }
+    if (i.kind == IntentKind::SummonMenuBar) {
+        Q_EMIT menuBarRequested(i.x, i.y);
+        return;
+    }
     if (i.kind == IntentKind::Zoom && !pieOpen()) {
         // Only `when: timepiece` zooms with no pie open: the clock's own zoom.
         Q_EMIT timepieceZoomRequested(i.delta);
@@ -294,6 +298,7 @@ void PieInputArea::apply(const Intent &i)
         }
         break;
     case IntentKind::Overlay:
+    case IntentKind::SummonMenuBar:
     case IntentKind::SummonHome:
     case IntentKind::SummonContext:
         break;
