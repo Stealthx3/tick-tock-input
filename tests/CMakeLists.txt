@@ -83,7 +83,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND (TARGET TickTockPieEngine
         COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/test-menubar-alt.sh"
             "${PROJECT_SOURCE_DIR}/src/host/menubaralt"
             $<TARGET_FILE:ticktock-fake-input> $<TARGET_FILE:ticktock-test-window> $<TARGET_FILE:ticktock-contextpies-standin>)
-    set_tests_properties(tick-tock-input.e2e.menubar-alt PROPERTIES LABELS e2e TIMEOUT 200)
+    set_tests_properties(tick-tock-input.e2e.menubar-alt PROPERTIES LABELS e2e TIMEOUT 200 SKIP_RETURN_CODE 77)
 else()
     message(STATUS "tick-tock-input: the end-to-end test needs the host layer, kwin_wayland and the org.ticktock.pieengine QML module; skipped")
 endif()
