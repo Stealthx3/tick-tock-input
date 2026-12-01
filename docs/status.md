@@ -20,9 +20,9 @@ What this project adds:
 
 Open points it adds: keys on a control (Up raises, Page Up jumps up; guesses); a two-finger scroll turns like the wheel (interpretation); two fingers on a touch screen drop the stroke the first one began (interpretation); the touchpad twist's sign and units need a real touchpad.
 
-## Fix: zoom from a scroll counts whole notches (in review)
+## Fix: zoom from a scroll counts whole notches: merged (#13)
 
-Branch `scroll-zoom-notches`. A high-resolution wheel (or Ctrl and a touchpad's two-finger scroll) reports fractions of a notch, and each report zoomed a whole notch, so one physical notch could zoom eight. The router now adds them up per input and zooms by whole notches; a change of direction starts over; several notches in one report zoom several. Pinches already come in notches. Test: `core.router` (`scrollZoomCountsWholeNotches`); passes in the lab (Plasma-free).
+A high-resolution wheel (or Ctrl and a touchpad's two-finger scroll) reports fractions of a notch, and each report zoomed a whole notch, so one physical notch could zoom eight. The router now adds them up per input and zooms by whole notches; a change of direction starts over; several notches in one report zoom several. Pinches already come in notches. Test: `core.router` (`scrollZoomCountsWholeNotches`); passes in the lab (Plasma-free).
 
 ## Matrix format version 5: zoom on the bare Timepiece: merged (#12)
 
@@ -69,7 +69,7 @@ Branch `done-check-test`. `core.router` (`everyRowCoversTheDoneCheck`) reads the
 
 ## Next
 
-- In flight: whole-notch zoom from a scroll (a high-resolution wheel or a touchpad zoomed a full notch per fractional report). Formats 3 to 5, keydown and keyup, and the overlay gesture are merged. The Timepiece wires its side to `onTimepiece` and `timepieceZoomRequested`. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; the Timepiece and the Table switch to `ticktock-fake-input`'s keydown and keyup.
+- In flight: the done-check test (#14). Formats 3 to 5, whole-notch zoom from a scroll, keydown and keyup, and the overlay gesture are merged. The Timepiece wires its side to `onTimepiece` and `timepieceZoomRequested`. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; the Timepiece and the Table switch to `ticktock-fake-input`'s keydown and keyup.
 - M3: the remaining work on the five rows (pen and touch screen on real hardware, the three-finger press, KWin's touchpad gestures).
 
 ## Open points
