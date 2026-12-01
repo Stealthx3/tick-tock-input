@@ -164,6 +164,9 @@ private:
     std::string m_active;
     std::string m_heldSummon; ///< "<input>:<control>" of a press that summoned and is still held.
     std::map<std::string, double> m_triggers; ///< Last amount per "<input>:<trigger>".
+    /// Scroll toward the next zoom notch per input: high-resolution wheels and
+    /// touchpads report fractions of a notch, and only whole notches zoom.
+    std::map<std::string, double> m_scrollZoom;
 };
 
 } // namespace ticktock::input
