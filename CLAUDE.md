@@ -1,6 +1,6 @@
 # tick-tock-input
 
-Input layer: Intents (summon, aim, step, select, back, home, feedback) from mouse, touchpad, keyboard, pen and touch screen; the device and input matrix as data; hot-plugging and hand-off; holding all input while a pie is open; dwell and switch access. Controllers join in release 2.
+Input layer: Intents (summon, aim, step, select, back, home, feedback) from mouse, touchpad, keyboard, pen and touch screen; the device and input matrix as data; hot-plugging and hand-off; holding all input while a pie is open. Controllers, dwell and switch access, and haptic feedback join in release 2.
 
 Scope, dependencies, prototype and done check are in `README.md`. Design sources: Artbook rules 1.8 to 1.12, pp. 19 to 23 and 147; device and input matrix (desktop rows); case study pp. 30 to 35.
 

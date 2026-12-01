@@ -2,7 +2,7 @@
 
 Input layer for Tick-Tock, the pie-driven shell for KDE Plasma. Release 1, component 2.
 
-Intents (summon, aim, step, select, back, home, feedback) from mouse, touchpad, keyboard, pen and touch screen; the device and input matrix as data; hot-plugging and hand-off; holding all input while a pie is open; dwell and switch access. Controllers join in release 2.
+Intents (summon, aim, step, select, back, home, feedback) from mouse, touchpad, keyboard, pen and touch screen; the device and input matrix as data; hot-plugging and hand-off; holding all input while a pie is open. Controllers, dwell and switch access, and haptic feedback join in release 2 (the maintainer's decisions of 1 December 2026).
 
 **Owns:** The matrix data (shared interface).
 

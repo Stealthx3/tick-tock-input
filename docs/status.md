@@ -63,17 +63,29 @@ Asked by the integration session; additive, and versions 1 to 3 still read (`doc
 
  `ticktock-fake-input` gains `keydown K` and `keyup K`, so end-to-end tests can hold a chord such as Meta+Space (asked for by the Timepiece and the Table, which carry TEMPORARY copies of the driver until this merges; tick-tock-shell's Follow-ups). The first test now taps Meta as `keydown 125`, a pause, `keyup 125`. Passes in the lab on Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04).
 
-## Test: every release 1 row covers the done check (in review)
+## Test: every release 1 row covers the done check: merged (#14)
 
-Branch `done-check-test`. `core.router` (`everyRowCoversTheDoneCheck`) reads the data and checks that each of the five release 1 rows can summon, aim, select and go back on its own device, then drives each step through the router, so a matrix edit that drops one fails. Home from a pointer alone is clicking or tapping the clock, which the Timepiece handles, not the router (open point 17). Passes in the lab (Plasma-free).
+Branch `done-check-test`. `core.router` (`everyRowCoversTheDoneCheck`) reads the data and checks that each of the five release 1 rows can summon, aim, select and go back on its own device, then drives each step through the router, so a matrix edit that drops one fails. Home from a pointer alone is clicking or tapping the clock, which the Timepiece handles, not the router (decided, see below). Passes in the lab (Plasma-free).
 
-## The pie mode for an input in QML (in review)
+## The pie mode for an input in QML: merged (#15)
 
 Branch `mode-for-qml`, asked by the Table through the integration session: a pie opened outside the input surface (the widget pie's right-button catcher) still unfolds as its input's row says (rule 1.9). `modeFor(input)` gives the row's mode as `PieController.Mode` (0 node chain, 1 child ring; -1 for no such row) on `PieInputArea`, beside `holdTiming`, and on the `ModuleInfo` singleton from the installed matrix, with `holdTiming` there too. Test: `renderer.pieinputarea` (`modeFor`); passes in the lab (Plasma-free).
 
+## The maintainer's decisions of 1 December 2026 (this branch)
+
+Recorded from the integration session's list (Tick-Tock planning, decisions answered 2026-12-01):
+
+- **Home from the clock** (was open point 17): the Timepiece owns the clock's click and tap. The pointer rows' `key-tap Meta` notes now say so; no binding changes.
+- **Dwell and switch access**: release 2. Out of release 1 scope in the README.
+- **Pen zoom** (was part of open point 16): none in release 1, on a pie or on the clock.
+- **Haptic feedback**: release 2, with controllers.
+- **Meta+Tab opens the window overview**: tick-tock-windows' global shortcut "Tick-Tock Window Overview" carries the key; the matrix documents it and routes nothing (`docs/matrix-data.md`). Agreeing the binding with tick-tock-windows (asked 2026-12-01; stock Plasma binds Meta+Tab to "Walk Through Activities", which the session must free).
+- **Alt tapped alone opens the menu-bar pie** (rule 2.36): tick-tock-input builds the Alt-tap signal, a KWin script like the overlay gesture's; the interface is being agreed with tick-tock-context-pies (proposed: `org.ticktock.ContextPies.ShowMenuBar(x, y, window)` at the pointer). Next PR.
+- **Settings**: KConfigXT-generated classes, all in `~/.config/ticktockrc`, one group per component. tick-tock-input has no user settings in release 1 (its timings are matrix data); the first ones (dwell, in release 2) go in the group `[Input]`.
+
 ## Next
 
-- In flight: the done-check test (#14). Formats 3 to 5, whole-notch zoom from a scroll, keydown and keyup, and the overlay gesture are merged. The Timepiece wires its side to `onTimepiece` and `timepieceZoomRequested`. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; the Timepiece and the Table switch to `ticktock-fake-input`'s keydown and keyup.
+- In flight: the Alt-tap signal for the menu-bar pie (with tick-tock-context-pies). Formats 3 to 5, the done-check test, `modeFor`, whole-notch zoom from a scroll, keydown and keyup, and the overlay gesture are merged. The Timepiece wires its side to `onTimepiece` and `timepieceZoomRequested`. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; the Timepiece and the Table switch to `ticktock-fake-input`'s keydown and keyup.
 - M3: the remaining work on the five rows (pen and touch screen on real hardware, the three-finger press, KWin's touchpad gestures).
 
 ## Open points
@@ -93,8 +105,9 @@ Branch `mode-for-qml`, asked by the Table through the integration session: a pie
 13. **A held pinch** (rule 5.7: held, the overlay opens on every screen) is not told apart from a tap: KWin reports a pinch once it completes. Press and Release on the router could carry it if a hold is defined for a pinch (design question).
 14. **Hold timing values**: the touch screen's 500 ms and 12 px are guesses; tick-tock-context-pies' title bar hook used 8 px, and the Timepiece holds 600 ms before a drag (a drag start, not the matrix's press and hold, so it may keep its own). The pen has no press and hold in the matrix (its context trigger is the barrel button), so no pen timing; the title bar hook's pen hold is outside the matrix (design question).
 15. **The trigger on a pie** pulls an aimed pull slice, else zooms (interpretation for the artbook); a trigger counts as pressed past half its travel (placeholder).
-16. **Zoom on the bare Timepiece**: rule 1.15 speaks of an open pie only; the maintainer's decision of 1 December 2026 extends zoom to the bare clock, to be carried into the artbook. The pen has no zoom (neither on a pie nor on the clock); whether it gets one is for the matrix.
-17. **Home from the clock**: the matrix's "click the clock" (mouse), "tap the clock" (touchpad, pen, touch screen) summon home, but no row binds them: the Timepiece opens home from its own click. The rows' `key-tap Meta` lines never match for a pointer (Meta comes from the keyboard), so they only document. Recommended default: keep it that way (the Timepiece owns the clock's click) and mark those lines as documentation, unless home from the clock should go through the router too (then a `when: timepiece` press binding, format 5 already allows it).
+16. **Zoom on the bare Timepiece**: rule 1.15 speaks of an open pie only; the maintainer's decision of 1 December 2026 extends zoom to the bare clock, to be carried into the artbook. The pen has no zoom in release 1 (decided the same day).
+17. **Home from the clock**: decided 1 December 2026, the Timepiece owns the clock's click; the rows' `key-tap Meta` notes say so.
+18. **Alt tapped alone** reaches the focused app too: KWin knows it was a tap only at the release, so an app that shows mnemonics or focuses its own menu bar on Alt does that as well as the menu-bar pie opening.
 
 ## Interface needs
 

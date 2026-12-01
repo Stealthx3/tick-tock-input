@@ -74,9 +74,11 @@ These are marked in `desktop-release1.json` and listed in `docs/status.md`:
 - **Two fingers on a touch screen**: the stroke the first finger began is dropped, not released, so it chooses nothing; an open control's own drag ends (interpretation).
 - **Meta at the focused item** (keyboard row): the pie opens at the pointer until the focus position is known (placeholder).
 - **Pen barrel button** "cancels": read as rule 1.12's right-click action, back a level and then close (interpretation, as the case study notes).
+- **Home from the clock:** clicking or tapping the clock opens home, but no row binds it: the Timepiece handles that click itself (the maintainer's decision of 1 December 2026). The `key-tap Meta` lines of the pointer rows say so in their notes; Meta itself comes from the keyboard.
+- **Global shortcuts outside the matrix:** Meta+Tab opens the window overview (rule 5.15; the maintainer's decision of 1 December 2026). It is tick-tock-windows' global shortcut "Tick-Tock Window Overview", not pie input, so no row routes it, and KWin takes it before an open pie sees it as a quick-select.
 - **Quick-selects:** any Ctrl, Alt or Meta combination is offered to the open pie's slices; which modifier carries what is an open point of the matrix.
 - **Ctrl and =** zooms in like Ctrl and plus (interpretation: plus needs Shift on many layouts).
-- **Zoom on the bare Timepiece** (version 5; the maintainer's decision of 1 December 2026, which extends rule 1.15 beyond an open pie): Ctrl and the wheel (mouse), a pinch (touchpad, touch screen), and Ctrl with plus, = or minus while the Timepiece has the keyboard focus. The matrix and rule 1.15 give the pen no zoom, so the pen has none on the clock either (open point). How far one notch grows the clock, and its limits, are the Timepiece's.
+- **Zoom on the bare Timepiece** (version 5; the maintainer's decision of 1 December 2026, which extends rule 1.15 beyond an open pie): Ctrl and the wheel (mouse), a pinch (touchpad, touch screen), and Ctrl with plus, = or minus while the Timepiece has the keyboard focus. The pen has no zoom in release 1, neither on a pie nor on the clock (the maintainer's decision of 1 December 2026). How far one notch grows the clock, and its limits, are the Timepiece's.
 - **Mouse and touchpad** cannot be told apart by a Wayland client (both arrive as the same pointer); the host reports pointer input as `mouse` unless the event carries a touchpad gesture. Both rows use node chains, so the pie behaves the same.
 
 ## Changes
