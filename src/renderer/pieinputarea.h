@@ -46,6 +46,14 @@ class PieInputArea : public QQuickItem
     /// the matrix's `when: timepiece` bindings apply (format 5), and its zoom
     /// comes as timepieceZoomRequested. The Timepiece's host sets it.
     Q_PROPERTY(bool onTimepiece READ onTimepiece WRITE setOnTimepiece NOTIFY onTimepieceChanged)
+    /// The area lies over a scrollable list (format 7, `when: list`): with no
+    /// pie open, the wheel, keys and controller scroll it through
+    /// listScrollRequested(). Such an area takes no presses, touches or
+    /// hover, so the list's rows and its own drag handling get them.
+    Q_PROPERTY(bool overList READ overList WRITE setOverList NOTIFY overListChanged)
+    /// That list's older entries lie toward the top of the screen (recall on
+    /// the bottom edge): listScrollRequested's sign flips, except for "ends".
+    Q_PROPERTY(bool listOlderUp READ listOlderUp WRITE setListOlderUp NOTIFY listOlderUpChanged)
     Q_PROPERTY(QString activeInput READ activeInput NOTIFY activeInputChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY matrixChanged)
 
@@ -60,6 +68,10 @@ public:
     QStringList extraMatrixPaths() const;
     void setExtraMatrixPaths(const QStringList &paths);
     bool onTimepiece() const;
+    bool overList() const;
+    void setOverList(bool on);
+    bool listOlderUp() const;
+    void setListOlderUp(bool up);
     void setOnTimepiece(bool on);
     QString activeInput() const;
     QString lastError() const;
@@ -93,6 +105,8 @@ Q_SIGNALS:
     void matrixChanged();
     void activeInputChanged();
     void onTimepieceChanged();
+    void overListChanged();
+    void listOlderUpChanged();
     /// A summon intent: the host decides which menu (`kind` is "home" or
     /// "context") and calls the controller's summon. `mode` is PieController.Mode.
     void summonRequested(const QString &kind, qreal x, qreal y, bool held, int mode);
@@ -107,6 +121,10 @@ Q_SIGNALS:
     /// focused app's menu bar as a pie at (x, y). In a Tick-Tock session the
     /// KWin script tick-tock-menubar-alt delivers this tap instead.
     void menuBarRequested(qreal x, qreal y);
+    /// Over a list, no pie open (format 7): scroll it by `amount` in `unit`
+    /// ("rows", "pixels", "pages", "ends"); positive goes toward older
+    /// entries. For "ends", -1 is the newest and +1 the oldest.
+    void listScrollRequested(qreal amount, const QString &unit);
     /// Zoom on the bare Timepiece, no pie open (format 5): grow (+) or shrink
     /// (-) the clock by `delta` notches (rule 1.15).
     void timepieceZoomRequested(int delta);
@@ -134,7 +152,8 @@ private:
     int touchHoldMs() const;
     qreal touchHoldTolerance() const;
     bool controllerHas(const char *signature) const;
-    void route(const ticktock::input::RawEvent &raw);
+    /// Returns how many intents the event gave.
+    std::size_t route(const ticktock::input::RawEvent &raw);
     void apply(const ticktock::input::Intent &intent);
     QString deviceOf(const QPointerEvent *event) const;
     QString buttonOf(const QString &device, Qt::MouseButton button) const;
@@ -148,6 +167,8 @@ private:
     QString m_matrixPath;
     QStringList m_extraMatrixPaths;
     bool m_onTimepiece = false;
+    bool m_overList = false;
+    bool m_listOlderUp = false;
     QString m_lastError;
     std::unique_ptr<ticktock::input::InputRouter> m_router;
     bool m_pointerSeen = false;

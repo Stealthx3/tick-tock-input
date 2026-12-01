@@ -216,6 +216,54 @@ private Q_SLOTS:
         QVERIFY(mouse.isEmpty());
     }
 
+    void listScroll()
+    {
+        // Format 7: over a list, no pie open, the wheel and keys scroll it;
+        // keys with no binding (Esc) and Ctrl and the wheel go on; the area
+        // takes no presses, touches or hover.
+        MockController pie;
+        pie.open = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        QSignalSpy scroll(area.get(), SIGNAL(listScrollRequested(qreal, QString)));
+        area->setProperty("overList", true);
+        QCOMPARE(area->acceptedMouseButtons(), Qt::NoButton);
+        QVERIFY(!area->acceptTouchEvents());
+        QVERIFY(!area->acceptHoverEvents());
+
+        QKeyEvent down(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
+        QCoreApplication::sendEvent(area.get(), &down);
+        QVERIFY(down.isAccepted());
+        QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        QCoreApplication::sendEvent(area.get(), &esc);
+        QVERIFY(!esc.isAccepted());
+        QWheelEvent wheel(QPointF(5, 5), QPointF(5, 5), QPoint(0, 30), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(area.get(), &wheel);
+        QVERIFY(wheel.isAccepted());
+        QWheelEvent ctrl(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(area.get(), &ctrl);
+        QVERIFY(!ctrl.isAccepted());
+
+        area->setProperty("listOlderUp", true);
+        key(area.get(), Qt::Key_PageUp);
+        key(area.get(), Qt::Key_End);
+        QCOMPARE(scroll.count(), 4);
+        QCOMPARE(scroll.at(0).at(1).toString(), QStringLiteral("rows"));
+        QCOMPARE(scroll.at(0).at(0).toReal(), 1.0);
+        QCOMPARE(scroll.at(1).at(1).toString(), QStringLiteral("pixels")); // the wheel's pixels win
+        QCOMPARE(scroll.at(1).at(0).toReal(), -30.0);
+        QCOMPARE(scroll.at(2).at(1).toString(), QStringLiteral("pages"));
+        QCOMPARE(scroll.at(2).at(0).toReal(), 1.0); // Page Up toward older, which lie up
+        QCOMPARE(scroll.at(3).at(1).toString(), QStringLiteral("ends"));
+        QCOMPARE(scroll.at(3).at(0).toReal(), 1.0);
+        QCOMPARE(pie.calls, QStringList());
+
+        area->setProperty("overList", false);
+        QCOMPARE(area->acceptedMouseButtons(), Qt::AllButtons);
+        key(area.get(), Qt::Key_Down);
+        QCOMPARE(scroll.count(), 4);
+    }
+
     void altTapOpensTheMenuBar()
     {
         // Format 6, rule 2.36: Alt tapped alone with no pie open asks for the

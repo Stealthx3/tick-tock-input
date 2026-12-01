@@ -141,6 +141,37 @@ void PieInputArea::setOnTimepiece(bool on)
     }
 }
 
+bool PieInputArea::overList() const
+{
+    return m_overList;
+}
+
+void PieInputArea::setOverList(bool on)
+{
+    if (on == m_overList) {
+        return;
+    }
+    m_overList = on;
+    // Over a list, presses, touches and hover belong to the list.
+    setAcceptedMouseButtons(on ? Qt::NoButton : Qt::AllButtons);
+    setAcceptHoverEvents(!on);
+    setAcceptTouchEvents(!on);
+    Q_EMIT overListChanged();
+}
+
+bool PieInputArea::listOlderUp() const
+{
+    return m_listOlderUp;
+}
+
+void PieInputArea::setListOlderUp(bool up)
+{
+    if (up != m_listOlderUp) {
+        m_listOlderUp = up;
+        Q_EMIT listOlderUpChanged();
+    }
+}
+
 bool PieInputArea::pieOpen() const
 {
     return m_controller && m_controller->property("open").toBool();
@@ -191,16 +222,16 @@ bool PieInputArea::controllerHas(const char *signature) const
     return m_controller && m_controller->metaObject()->indexOfMethod(signature) >= 0;
 }
 
-void PieInputArea::route(const RawEvent &raw)
+std::size_t PieInputArea::route(const RawEvent &raw)
 {
     if (!m_router) {
         loadMatrix();
         if (!m_router) {
-            return;
+            return 0;
         }
     }
     const std::string before = m_router->activeInput();
-    const std::vector<Intent> intents = m_router->handle(raw, PieState{pieOpen(), controlActive(), pullAimed(), m_onTimepiece});
+    const std::vector<Intent> intents = m_router->handle(raw, PieState{pieOpen(), controlActive(), pullAimed(), m_onTimepiece, m_overList, m_listOlderUp});
     qCDebug(lcInput) << raw.device.c_str() << raw.event.c_str() << raw.control.c_str() << raw.x << raw.y << "->" << intents.size() << "intent(s)";
     if (m_router->activeInput() != before) {
         Q_EMIT activeInputChanged();
@@ -208,6 +239,7 @@ void PieInputArea::route(const RawEvent &raw)
     for (const Intent &i : intents) {
         apply(i);
     }
+    return intents.size();
 }
 
 void PieInputArea::apply(const Intent &i)
@@ -223,6 +255,10 @@ void PieInputArea::apply(const Intent &i)
     }
     if (i.kind == IntentKind::SummonMenuBar) {
         Q_EMIT menuBarRequested(i.x, i.y);
+        return;
+    }
+    if (i.kind == IntentKind::ScrollList) {
+        Q_EMIT listScrollRequested(i.amount, QString::fromStdString(i.text));
         return;
     }
     if (i.kind == IntentKind::Zoom && !pieOpen()) {
@@ -299,6 +335,7 @@ void PieInputArea::apply(const Intent &i)
         break;
     case IntentKind::Overlay:
     case IntentKind::SummonMenuBar:
+    case IntentKind::ScrollList:
     case IntentKind::SummonHome:
     case IntentKind::SummonContext:
         break;
@@ -571,22 +608,32 @@ void PieInputArea::keyPressEvent(QKeyEvent *e)
         break;
     }
     const QString control = QKeySequence(e->keyCombination()).toString(QKeySequence::PortableText);
-    route({"keyboard", "key", control.toStdString(), 0, 0, 0});
+    const bool open = pieOpen();
+    if (route({"keyboard", "key", control.toStdString(), 0, 0, 0}) == 0 && !open) {
+        e->ignore(); // No pie holds it: a key with no binding goes on (Esc to a list's own handler).
+        return;
+    }
     e->accept(); // Held by the pie (rule 1.11).
 }
 
 void PieInputArea::keyReleaseEvent(QKeyEvent *e)
 {
+    if (!pieOpen()) {
+        e->ignore();
+        return;
+    }
     e->accept();
 }
 
 void PieInputArea::wheelEvent(QWheelEvent *e)
 {
     const qreal notches = e->angleDelta().y() / 120.0;
-    if (e->modifiers() & Qt::ControlModifier) {
-        route({deviceOf(e).toStdString(), "scroll", "Ctrl", e->position().x(), e->position().y(), notches});
-    } else {
-        route({deviceOf(e).toStdString(), "scroll", "", e->position().x(), e->position().y(), notches});
+    const bool open = pieOpen();
+    const std::string control = (e->modifiers() & Qt::ControlModifier) ? "Ctrl" : "";
+    if (route({deviceOf(e).toStdString(), "scroll", control, e->position().x(), e->position().y(), notches, qreal(e->pixelDelta().y())}) == 0
+        && !open) {
+        e->ignore(); // No pie holds it: an unbound scroll goes on to what lies below.
+        return;
     }
     e->accept();
 }

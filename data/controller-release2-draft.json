@@ -1,6 +1,6 @@
 {
   "format": "org.ticktock.input-matrix",
-  "version": 4,
+  "version": 7,
   "device": "desktop",
   "release": 2,
   "draft": "RELEASE 2 DRAFT: no release 1 host loads this file. Tests and tick-tock-controls load it explicitly (PieInputArea.extraMatrixPaths) to try controls with a gamepad. Release 1 leaves room for these rows without building them (plan sections 4 and 9).",
@@ -12,6 +12,8 @@
       "hold": { "ms": 2000, "tolerance": 0, "note": "Hold Guide for 2 s (home), hold Menu for 2 s (context): the matrix and rules 1.2 and 2.18. Buttons do not move, so no tolerance" },
       "source": "Desktop · Controller. What an open control needs, and on an open pie stepping, A, B, the triggers' zoom and the trigger's pull; summons (hold Guide or Menu for 2 s) and the stick on a pie are still to come",
       "bindings": [
+        { "event": "press", "control": "DpadUp", "when": "list", "intent": "scroll-list", "unit": "rows", "delta": -1, "note": "Release 2 draft: D-pad up moves a list a row toward the top" },
+        { "event": "press", "control": "DpadDown", "when": "list", "intent": "scroll-list", "unit": "rows", "delta": 1, "note": "Release 2 draft: D-pad down moves a list a row toward the bottom" },
         { "event": "stick", "control": "left", "when": "control", "intent": "aim", "activates": true, "note": "The left stick tilted gives an open control a direction and a tilt, such as the color wheel's hue and saturation (motion studies, gamepad row; rotating it turns a dial, rule 2.10)" },
         { "event": "trigger", "control": "right", "when": "control", "intent": "pull", "activates": true, "note": "The right trigger pulls past the rim to the notch; easing back unlocks, letting go releases (motion studies, gamepad row). Over a control it pulls instead of zooming (rule 1.15: interpretation)" },
         { "event": "press", "control": "DpadUp", "when": "control", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: D-pad up raises an open control, as the Up key does" },

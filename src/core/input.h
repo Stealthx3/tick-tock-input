@@ -29,7 +29,8 @@ struct RawEvent {
     std::string control; ///< Button, key combination or gesture: "left", "right", "barrel", "Meta", "Ctrl+X", "A", "pinch-out-4", ...
     double x = 0; ///< Pointer position on the pie's screen, for pointer events; for "stick", the axis from -1 (left) to 1 (right).
     double y = 0; ///< For "stick", the axis from -1 (up) to 1 (down).
-    double amount = 0; ///< Scroll notches or pinch steps (positive grows); for "rotate", degrees clockwise; for "trigger", 0 to 1.
+    double amount = 0; ///< Scroll notches or pinch steps (positive grows); for "rotate", degrees clockwise; for "trigger", 0 to 1; for "drag", pixels moved down the screen.
+    double pixels = 0; ///< For "scroll": the distance in pixels a high-resolution device reports (Qt's pixelDelta, positive up like the notches), 0 for none.
 };
 
 enum class IntentKind {
@@ -52,6 +53,7 @@ enum class IntentKind {
     Step2, ///< A step on an open control's second axis, `delta` +1 or -1 (version 3).
     Overlay, ///< Open or close the widget overlay on the screen in use (rule 5.7; version 3).
     SummonMenuBar, ///< Open the focused app's menu bar as a pie at (x, y) (rule 2.36; version 6).
+    ScrollList, ///< Scroll the list under the input by `amount` in the unit `text` ("rows", "pixels", "pages", "ends"); positive toward older (version 7).
 };
 
 struct Intent {
@@ -70,15 +72,17 @@ struct Intent {
 /// (rule 2.7); Open also matches then. PullSlice: a pie is open and its aimed
 /// slice is a pull slice (rule 2.14; version 4); Open also matches then.
 /// Timepiece: no pie is open and the input is over the bare Timepiece
-/// (version 5); Closed also matches then.
-enum class When { Any, Open, Closed, Control, PullSlice, Timepiece };
+/// (version 5); Closed also matches then. List: no pie is open and the input
+/// is over a scrollable list (version 7); Closed also matches then.
+enum class When { Any, Open, Closed, Control, PullSlice, Timepiece, List };
 
 struct Binding {
     std::string event;
     std::string control; ///< Empty matches any; "Ctrl+*" matches any Ctrl combination.
     When when = When::Any;
     std::string intent; ///< "summon-home", "summon-context", "aim", "press", "release", "step", "select", "back", "zoom", "quick-select", "turn", "twist", "jump", "pull", "step2", "overlay", "ignore"
-    int delta = 0; ///< For "step", "zoom", "jump" and "step2" with a fixed amount (0: from the event).
+    int delta = 0; ///< For "step", "zoom", "jump", "step2" and "scroll-list" with a fixed amount (0: from the event).
+    std::string unit; ///< For "scroll-list" (version 7): "rows", "pixels", "pages" or "ends".
     bool activates = false; ///< Using this binding makes its row the active input.
     std::string note; ///< What the matrix says, or "GUESS: ...".
 };
@@ -116,7 +120,7 @@ struct Matrix {
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";
-inline constexpr int MatrixFormatVersion = 6;
+inline constexpr int MatrixFormatVersion = 7;
 
 struct MatrixReadResult {
     std::optional<Matrix> matrix;
@@ -132,6 +136,8 @@ struct PieState {
     bool controlActive = false; ///< A control is open in its place.
     bool pullAimed = false; ///< Its aimed slice is a pull slice (rule 2.14).
     bool onTimepiece = false; ///< The input is over the Timepiece (only counts with no pie open).
+    bool overList = false; ///< The input is over a scrollable list (only counts with no pie open; version 7).
+    bool listOlderUp = false; ///< That list's older entries lie toward the top of the screen: scroll-list's sign flips.
 };
 
 /// A trigger counts as pressed past this much of its travel, for intents that
@@ -168,6 +174,7 @@ private:
     /// Scroll toward the next zoom notch per input: high-resolution wheels and
     /// touchpads report fractions of a notch, and only whole notches zoom.
     std::map<std::string, double> m_scrollZoom;
+    std::map<std::string, double> m_scrollRows; ///< Fractions of a row per input, for scroll-list.
 };
 
 } // namespace ticktock::input

@@ -83,7 +83,7 @@ Recorded from the integration session's list (Tick-Tock planning, decisions answ
 - **Alt tapped alone opens the menu-bar pie** (rule 2.36): tick-tock-input builds the Alt-tap signal, a KWin script like the overlay gesture's; agreed with tick-tock-context-pies: `org.ticktock.ContextPies.ShowMenuBar(s window, i x, i y)` at the pointer, called only for a window that exports a menu bar. Built on the branch below.
 - **Settings**: KConfigXT-generated classes, all in `~/.config/ticktockrc`, one group per component. tick-tock-input has no user settings in release 1 (its timings are matrix data); the first ones (dwell, in release 2) go in the group `[Input]`.
 
-## Matrix format version 6: Alt tapped alone opens the menu-bar pie (in review)
+## Matrix format version 6: Alt tapped alone opens the menu-bar pie: merged (#17)
 
 Branch `menubar-alt`, for tick-tock-context-pies (rule 2.36; the maintainer's decision 38).
 
@@ -91,9 +91,18 @@ Branch `menubar-alt`, for tick-tock-context-pies (rule 2.36; the maintainer's de
 - **The matrix**: `summon-menu-bar` (format 6) on the keyboard row, `key-tap Alt`, `when: closed`. Inside a focused `PieInputArea` it is `menuBarRequested(x, y)`.
 - **Tests**: `core.router` (`altTapOpensTheMenuBar`), `renderer.pieinputarea` (`altTapOpensTheMenuBar`), and `e2e.menubar-alt` in a headless nested KWin with a stand-in host: Alt over a window with no menu bar calls nothing; with the check answering yes, Alt tapped at (300, 200) calls `ShowMenuBar(window, 300, 200)` once, and Alt+Tab and Alt+F call nothing.
 
+## Matrix format version 7: scrolling a list (in review)
+
+Branch `scroll-list`, for tick-tock-notifications' recall (notifications#16; the maintainer's decision "use the scroll gesture available to each input"), agreed with notifications.
+
+- **Data**: `when: list` and `scroll-list` with a `unit` (`rows`, `pixels`, `pages`, `ends`) on every desktop row: the wheel (a row per notch), a two-finger scroll (pixels), Up and Down, Page Up and Page Down, Home and End, and the drags (documentation: the list's own drag handler keeps them). Draft controller: the D-pad. Ctrl and the wheel over a list: ignored.
+- **Signs**: the rows are screen-natural; the host's `listOlderUp` flips rows, pixels and pages so positive always goes toward older entries; `ends` is -1 newest, +1 oldest.
+- **PieInputArea**: `overList`, `listOlderUp`, `listScrollRequested(amount, unit)`. Over a list it takes no presses, touches or hover. With no pie open, keys and scrolls with no binding are no longer accepted, so they reach what lies below (Esc to recall's own handler).
+- **Tests**: `core.router` (`listScroll`), `renderer.pieinputarea` (`listScroll`).
+
 ## Next
 
-- In flight: the Alt-tap signal for the menu-bar pie (format 6, with tick-tock-context-pies). Formats 3 to 5, the done-check test, `modeFor`, whole-notch zoom from a scroll, keydown and keyup, and the overlay gesture are merged. The Timepiece wires its side to `onTimepiece` and `timepieceZoomRequested`. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; the Timepiece and the Table switch to `ticktock-fake-input`'s keydown and keyup.
+- In flight: scrolling a list (format 7, for notifications). Formats 3 to 5, the done-check test, `modeFor`, whole-notch zoom from a scroll, keydown and keyup, and the overlay gesture are merged. The Timepiece wires its side to `onTimepiece` and `timepieceZoomRequested`. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; the Timepiece and the Table switch to `ticktock-fake-input`'s keydown and keyup.
 - M3: the remaining work on the five rows (pen and touch screen on real hardware, the three-finger press, KWin's touchpad gestures).
 
 ## Open points
@@ -116,15 +125,17 @@ Branch `menubar-alt`, for tick-tock-context-pies (rule 2.36; the maintainer's de
 16. **Zoom on the bare Timepiece**: rule 1.15 speaks of an open pie only; the maintainer's decision of 1 December 2026 extends zoom to the bare clock, to be carried into the artbook. The pen has no zoom in release 1 (decided the same day).
 17. **Home from the clock**: decided 1 December 2026, the Timepiece owns the clock's click; the rows' `key-tap Meta` notes say so.
 18. **Alt tapped alone** reaches the focused app too: KWin knows it was a tap only at the release, so an app that shows mnemonics or focuses its own menu bar on Alt does that as well as the menu-bar pie opening.
+19. **The controller's stick on a list** (release 2 draft): only the D-pad scrolls; the stick needs a repeat rate while held (no document sets one).
 
 ## Interface needs
 
-- The matrix data is a shared interface (format version 6). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
+- The matrix data is a shared interface (format version 7). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
 - From tick-tock-controls: `ControlHost.aim(angle, tilt)`, `pull(amount)` and `step2(delta)`, called by name; and (format 4) a `pullAimed` property, true while the open pie's aimed slice is an enabled pull slice, so the trigger can pull it.
 - For hosts that open a pie outside a `PieInputArea` (the Table's widget pie): `ModuleInfo.modeFor(input)` for the `mode` to pass, and `ModuleInfo.holdTiming(input)`.
 - For hosts that time a press and hold (tick-tock-context-pies' title bar hook, the Timepiece): read the row's timing from `PieInputArea.holdTiming(input)` or `Matrix::holdTiming`, or the `hold` object in the installed `desktop-release1.json`.
 - For tick-tock-shell: the Tick-Tock session enables the KWin script `tick-tock-overlay-gesture` (`[Plugins] tick-tock-overlay-gestureEnabled=true` in kwinrc, or KWin's scripting D-Bus); it is off by default so installing it does not change a plain Plasma session.
 - For the Timepiece (format 5): a `PieInputArea` over the bare clock with `onTimepiece` true while the input is over it (or always, for an area that is only the clock), handling `timepieceZoomRequested(delta)`; keyboard zoom needs that area to have the focus.
+- For tick-tock-notifications (format 7): a `PieInputArea` over recall's band with `overList: true` and `listOlderUp` set from its edge, handling `listScrollRequested(amount, unit)`; drags stay in its own handler.
 - From tick-tock-context-pies: `org.ticktock.ContextPies /ContextPies ShowMenuBar(s window, i x, i y) -> b`, called by the KWin script `tick-tock-menubar-alt`; for tick-tock-shell, the session enables that script in kwinrc.
 - From tick-tock-table: `org.ticktock.Table.Overlay.Summon(output)` on plasmashell's connection, as documented there.
 - From tick-tock-pie-engine: `PieController`'s invokable methods (`pointerMoved`, `pointerPressed`, `pointerReleased`, `step`, `select`, `back`, `zoomBy`, `quickSelect`) and its `mode` and `open` properties, used by name.

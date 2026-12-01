@@ -49,7 +49,7 @@ QString kinds(const std::vector<Intent> &intents)
 {
     QStringList s;
     for (const Intent &i : intents) {
-        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay", "SummonMenuBar"};
+        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay", "SummonMenuBar", "ScrollList"};
         s << QString::fromLatin1(names[int(i.kind)]);
     }
     return s.join(QLatin1Char(','));
@@ -363,6 +363,56 @@ private Q_SLOTS:
             "bindings":[{"event":"key-tap","control":"Alt","when":"closed","intent":"summon-menu-bar"}]}]})").matrix);
     }
 
+    // Version 7: over a list with no pie open, each input's scroll gesture
+    // scrolls it (the maintainer's decision of 1 December 2026). The data is
+    // screen-natural; the host's listOlderUp makes positive mean older.
+    void listScroll()
+    {
+        InputRouter r(desktop());
+        PieState list;
+        list.overList = true;
+        auto one = [&](const RawEvent &e, const PieState &s) {
+            const auto out = r.handle(e, s);
+            return out.size() == 1 && out.front().kind == IntentKind::ScrollList
+                ? QStringLiteral("%1 %2").arg(QString::fromStdString(out.front().text)).arg(out.front().amount)
+                : QStringLiteral("none");
+        };
+        // Older entries toward the bottom (recall on the top edge).
+        QCOMPARE(one(ev("keyboard", "key", "Down"), list), QStringLiteral("rows 1"));
+        QCOMPARE(one(ev("keyboard", "key", "Up"), list), QStringLiteral("rows -1"));
+        QCOMPARE(one(ev("keyboard", "key", "PgDown"), list), QStringLiteral("pages 1"));
+        QCOMPARE(one(ev("keyboard", "key", "Home"), list), QStringLiteral("ends -1"));
+        QCOMPARE(one(ev("keyboard", "key", "End"), list), QStringLiteral("ends 1"));
+        QCOMPARE(one(ev("mouse", "scroll", "", 0, 0, 1), list), QStringLiteral("rows -1")); // wheel up: toward the top
+        QCOMPARE(one(ev("mouse", "scroll", "", 0, 0, 0.5), list), QStringLiteral("none")); // half a notch waits
+        QCOMPARE(one(ev("mouse", "scroll", "", 0, 0, -0.5), list), QStringLiteral("none")); // turning back starts over
+        QCOMPARE(one(ev("mouse", "scroll", "", 0, 0, -1), list), QStringLiteral("rows 1"));
+        RawEvent fingers = ev("touchpad", "scroll", "", 0, 0, 0.2);
+        fingers.pixels = 30; // two fingers moving the content down: toward the top
+        QCOMPARE(one(fingers, list), QStringLiteral("pixels -30"));
+        fingers.device = "mouse"; // a touchpad Qt reports as a mouse scrolls by its pixels too
+        QCOMPARE(one(fingers, list), QStringLiteral("pixels -30"));
+        // Older entries toward the top (recall on the bottom edge): every
+        // sign flips but the ends', so wheel up and Up go to older entries.
+        list.listOlderUp = true;
+        QCOMPARE(one(ev("keyboard", "key", "Up"), list), QStringLiteral("rows 1"));
+        QCOMPARE(one(ev("keyboard", "key", "PgUp"), list), QStringLiteral("pages 1"));
+        QCOMPARE(one(ev("mouse", "scroll", "", 0, 0, 1), list), QStringLiteral("rows 1"));
+        QCOMPARE(one(fingers, list), QStringLiteral("pixels 30"));
+        QCOMPARE(one(ev("keyboard", "key", "Home"), list), QStringLiteral("ends -1"));
+        // Ctrl and the wheel, keys with no list binding, and a pie open: none.
+        QVERIFY(r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 1), list).empty());
+        QVERIFY(r.handle(ev("keyboard", "key", "Esc"), list).empty());
+        PieState open = list;
+        open.open = true;
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Down"), open)), QStringLiteral("SetMode,Step"));
+        QVERIFY(r.handle(ev("keyboard", "key", "Down"), PieState{}).empty()); // not over a list
+        QCOMPARE(r.activeInput(), std::string("keyboard"));
+        // A unit is required.
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":7,"rows":[{"input":"keyboard","mode":"child-ring",
+            "bindings":[{"event":"key","control":"Down","when":"list","intent":"scroll-list","delta":1}]}]})").matrix);
+    }
+
     // Version 2 documents are still read; a newer version is refused.
     void versions()
     {
@@ -372,7 +422,7 @@ private Q_SLOTS:
         QVERIFY(r2.matrix);
         InputRouter router(*r2.matrix, "keyboard");
         QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true, true)), QStringLiteral("Step"));
-        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":7,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":8,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         // Versions 3 and 4 documents are still read.
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":4,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);

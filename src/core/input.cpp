@@ -92,9 +92,9 @@ MatrixReadResult readMatrix(const std::string &json)
         return r;
     }
     static const std::vector<std::string> intents = {"summon-home", "summon-context", "aim",  "press", "release", "step",  "select", "back",
-                                                     "zoom",        "quick-select",   "turn", "twist", "jump",    "pull",  "step2",  "overlay", "summon-menu-bar",
+                                                     "zoom",        "quick-select",   "turn", "twist", "jump",    "pull",  "step2",  "overlay", "summon-menu-bar", "scroll-list",
                                                      "ignore"};
-    static const std::vector<std::string> events = {"move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold", "stick", "trigger", "gesture"};
+    static const std::vector<std::string> events = {"move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold", "stick", "trigger", "gesture", "drag"};
     Matrix m;
     m.release = top.value(QStringLiteral("release")).toInt();
     m.device = str(top.value(QStringLiteral("device")));
@@ -130,6 +130,7 @@ MatrixReadResult readMatrix(const std::string &json)
             b.control = str(bo.value(QStringLiteral("control")));
             b.intent = str(bo.value(QStringLiteral("intent")));
             b.delta = bo.value(QStringLiteral("delta")).toInt(0);
+            b.unit = str(bo.value(QStringLiteral("unit")));
             b.activates = bo.value(QStringLiteral("activates")).toBool(false);
             b.note = str(bo.value(QStringLiteral("note")));
             const std::string when = str(bo.value(QStringLiteral("when")));
@@ -138,9 +139,14 @@ MatrixReadResult readMatrix(const std::string &json)
                 : when == "control"    ? When::Control
                 : when == "pull-slice" ? When::PullSlice
                 : when == "timepiece"  ? When::Timepiece
+                : when == "list"       ? When::List
                                        : When::Any;
-            if (!when.empty() && when != "open" && when != "closed" && when != "control" && when != "pull-slice" && when != "timepiece") {
-                r.errors.push_back(row.input + ": \"when\" must be open, closed, control, pull-slice or timepiece");
+            if (!when.empty() && when != "open" && when != "closed" && when != "control" && when != "pull-slice" && when != "timepiece"
+                && when != "list") {
+                r.errors.push_back(row.input + ": \"when\" must be open, closed, control, pull-slice, timepiece or list");
+            }
+            if (b.intent == "scroll-list" && b.unit != "rows" && b.unit != "pixels" && b.unit != "pages" && b.unit != "ends") {
+                r.errors.push_back(row.input + ": \"scroll-list\" needs a \"unit\": rows, pixels, pages or ends");
             }
             if (std::find(events.begin(), events.end(), b.event) == events.end()) {
                 r.errors.push_back(row.input + ": unknown event \"" + b.event + "\"");
@@ -188,6 +194,7 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
     const bool pullAimed = pie.pullAimed && pieOpen;
     // The bare clock: zoom there must not take Ctrl+wheel from other surfaces.
     const bool onTimepiece = pie.onTimepiece && !pieOpen;
+    const bool overList = pie.overList && !pieOpen;
     // A trigger taken as a button (zoom) acts once as it passes the threshold.
     bool triggerPressed = false;
     if (e.event == "trigger") {
@@ -217,7 +224,8 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
             continue;
         }
         if ((b.when == When::Open && !pieOpen) || (b.when == When::Closed && pieOpen) || (b.when == When::Control && !controlActive)
-            || (b.when == When::PullSlice && !pullAimed) || (b.when == When::Timepiece && !onTimepiece)) {
+            || (b.when == When::PullSlice && !pullAimed) || (b.when == When::Timepiece && !onTimepiece)
+            || (b.when == When::List && !overList)) {
             continue;
         }
         if (b.activates && e.device != m_active) {
@@ -308,6 +316,41 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
             i.kind = IntentKind::Overlay;
         } else if (b.intent == "summon-menu-bar") {
             i.kind = IntentKind::SummonMenuBar;
+        } else if (b.intent == "scroll-list") {
+            // The data is screen-natural (Up, a wheel turned up, toward the
+            // top of the screen: negative); the host says which way the
+            // list's older entries lie, and positive goes toward them.
+            i.kind = IntentKind::ScrollList;
+            i.text = b.unit;
+            if (b.delta != 0) {
+                i.amount = b.delta;
+            } else if (e.event == "scroll" && e.pixels != 0) {
+                // A device that reports pixels (a touchpad's two-finger
+                // scroll) scrolls by them, whichever row it came in on: a
+                // Wayland client cannot tell a touchpad from a mouse.
+                i.text = "pixels";
+                i.amount = -e.pixels;
+            } else if (e.event == "scroll") {
+                // One wheel notch is one row; fractions add up and a change
+                // of direction starts over.
+                i.text = "rows";
+                double &acc = m_scrollRows[e.device];
+                if ((acc > 0 && e.amount < 0) || (acc < 0 && e.amount > 0)) {
+                    acc = 0;
+                }
+                acc += e.amount;
+                const int whole = static_cast<int>(acc);
+                acc -= whole;
+                if (whole == 0) {
+                    return out;
+                }
+                i.amount = -whole;
+            } else {
+                i.amount = e.amount; // "drag": pixels down the screen
+            }
+            if (pie.listOlderUp && i.text != "ends") {
+                i.amount = -i.amount;
+            }
         }
         out.push_back(i);
         return out; // The first matching binding wins.
