@@ -54,7 +54,41 @@ run() {
         sed -i 's/return w\.hasApplicationMenu;/return true; \/\/ test: as if the window exported its menu bar/' "$pkg/contents/code/main.js"
         grep -q 'return true; // test' "$pkg/contents/code/main.js" || { echo "FAIL: the test could not stub exportsMenuBar()"; exit 1; }
     fi
-    printf '[Plugins]\n%sEnabled=true\n' "$id" >"$home/config/kwinrc"
+    # A window switcher of the test's own, selected below: Alt+Tab goes
+    # through KWin's TabBox (its grab, its walk, a drawn internal window) but
+    # not through the stock thumbnail_grid, whose live window thumbnails need
+    # GPU textures that a GPU-less CI container does not have (KWin crashed
+    # there, exit 139). tick-tock-windows' tests do the same with their deck.
+    sw="$home/data/kwin/tabbox/tick-tock-test-switcher"
+    mkdir -p "$sw/contents/ui"
+    cat >"$sw/metadata.json" <<'JSON'
+{ "KPackageStructure": "KWin/WindowSwitcher", "KPlugin": { "Id": "tick-tock-test-switcher", "Name": "Tick-Tock test switcher", "License": "GPL-2.0-or-later" } }
+JSON
+    cat >"$sw/contents/ui/main.qml" <<'QML'
+// Test only: the selected window's caption in a small window, no thumbnails.
+import QtQuick
+import QtQuick.Window
+import org.kde.kwin as KWin
+
+KWin.TabBoxSwitcher {
+    id: tabBox
+    onVisibleChanged: if (visible) console.log("tick-tock-test-switcher shown")
+    Window {
+        flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint
+        visible: tabBox.visible
+        width: 320
+        height: 48
+        color: "#202020"
+        Text {
+            anchors.centerIn: parent
+            color: "white"
+            text: tabBox.model && tabBox.currentIndex >= 0
+                ? String(tabBox.model.data(tabBox.model.index(tabBox.currentIndex, 0), Qt.DisplayRole)) : ""
+        }
+    }
+}
+QML
+    printf '[Plugins]\n%sEnabled=true\n\n[TabBox]\nLayoutName=tick-tock-test-switcher\n' "$id" >"$home/config/kwinrc"
     cat >"$home/session.sh" <<'SESSION'
 #!/bin/sh
 export QT_QPA_PLATFORM=wayland
@@ -94,7 +128,7 @@ SESSION
     # software, the switcher shows and Alt+Tab is covered whole.
     TT_HOME="$home" TT_FAKE="$FAKE" TT_TESTWIN="$TESTWIN" TT_STANDIN="$STANDIN" \
     XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
-    QT_LOGGING_RULES="kwin_scripting.debug=true" QT_QUICK_BACKEND=software \
+    QT_LOGGING_RULES="kwin_scripting.debug=true;kwin_tabbox.debug=true;qml.debug=true;js.debug=true" QT_FORCE_STDERR_LOGGING=1 QT_QUICK_BACKEND=software \
         timeout 90 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \
         --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1
     echo "kwin exit status $?" >"$home/kwin.status"
@@ -115,6 +149,7 @@ for s in plain menu; do
     grep -q '^done=1$' "$top/$s/result" 2>/dev/null || { echo "FAIL: the $s session did not finish (KWin went away early?)"; ok=0; }
     grep -q '^kwin_alive=1$' "$top/$s/result" 2>/dev/null || { echo "FAIL: KWin was gone by the end of the $s session (the chord checks mean nothing then)"; ok=0; }
 done
+grep -q 'tick-tock-test-switcher shown' "$top/plain/kwin.log" 2>/dev/null || { echo "FAIL: Alt+Tab did not show the window switcher (plain)"; ok=0; }
 grep -q '^alpha=[1-9]' "$top/plain/result" 2>/dev/null || { echo "FAIL: the test window never became active (plain)"; ok=0; }
 grep -q '^after_tap=$' "$top/plain/result" 2>/dev/null || { echo "FAIL: Alt over a window with no exported menu bar called the host"; ok=0; }
 grep -q '^after_tap=ShowMenuBar window 300,200;$' "$top/menu/result" 2>/dev/null || { echo "FAIL: Alt tapped alone did not call ShowMenuBar(window, 300, 200) once"; ok=0; }
