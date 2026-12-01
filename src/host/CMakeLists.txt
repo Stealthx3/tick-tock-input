@@ -4,3 +4,4 @@
 # Host layer: Plasma-facing code, versioned with Plasma (KDE foundations p. 10).
 add_subdirectory(firsttest)
 add_subdirectory(overlaygesture)
+add_subdirectory(menubaralt)

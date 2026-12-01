@@ -216,6 +216,25 @@ private Q_SLOTS:
         QVERIFY(mouse.isEmpty());
     }
 
+    void altTapOpensTheMenuBar()
+    {
+        // Format 6, rule 2.36: Alt tapped alone with no pie open asks for the
+        // menu bar's pie where the tap was; with a pie open it is held.
+        MockController pie;
+        pie.open = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        QSignalSpy menuBar(area.get(), SIGNAL(menuBarRequested(qreal, qreal)));
+        QMetaObject::invokeMethod(area.get(), "modifierTapped", Q_ARG(QString, QStringLiteral("Alt")), Q_ARG(qreal, 300), Q_ARG(qreal, 200));
+        QCOMPARE(menuBar.count(), 1);
+        QCOMPARE(menuBar.at(0).at(0).toReal(), 300.0);
+        QCOMPARE(menuBar.at(0).at(1).toReal(), 200.0);
+        pie.open = true;
+        QMetaObject::invokeMethod(area.get(), "modifierTapped", Q_ARG(QString, QStringLiteral("Alt")), Q_ARG(qreal, 300), Q_ARG(qreal, 200));
+        QCOMPARE(menuBar.count(), 1);
+        QCOMPARE(pie.calls, QStringList());
+    }
+
     void timepieceZoom()
     {
         // Format 5: with no pie open, Ctrl and the wheel or Ctrl with plus or

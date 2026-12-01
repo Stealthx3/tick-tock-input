@@ -74,6 +74,16 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND (TARGET TickTockPieEngine
             "${PROJECT_SOURCE_DIR}/src/host/overlaygesture"
             $<TARGET_FILE:ticktock-fake-input> $<TARGET_FILE:ticktock-overlay-standin>)
     set_tests_properties(tick-tock-input.e2e.overlay-gesture PROPERTIES LABELS e2e TIMEOUT 120)
+
+    # Alt tapped alone: the menu-bar pie's KWin script with a stand-in for
+    # tick-tock-context-pies' host (format 6, rule 2.36).
+    add_executable(ticktock-contextpies-standin e2e/contextpiesstandin.cpp)
+    target_link_libraries(ticktock-contextpies-standin PRIVATE Qt6::DBus)
+    add_test(NAME tick-tock-input.e2e.menubar-alt
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/test-menubar-alt.sh"
+            "${PROJECT_SOURCE_DIR}/src/host/menubaralt"
+            $<TARGET_FILE:ticktock-fake-input> $<TARGET_FILE:ticktock-test-window> $<TARGET_FILE:ticktock-contextpies-standin>)
+    set_tests_properties(tick-tock-input.e2e.menubar-alt PROPERTIES LABELS e2e TIMEOUT 200)
 else()
     message(STATUS "tick-tock-input: the end-to-end test needs the host layer, kwin_wayland and the org.ticktock.pieengine QML module; skipped")
 endif()

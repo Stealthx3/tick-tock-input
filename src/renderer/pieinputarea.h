@@ -103,6 +103,10 @@ Q_SIGNALS:
     /// screen in use. In a session the KWin script (src/host/overlaygesture)
     /// does this itself; the signal serves a host that reports gestures here.
     void overlayRequested();
+    /// Alt tapped alone with no pie open (format 6, rule 2.36): open the
+    /// focused app's menu bar as a pie at (x, y). In a Tick-Tock session the
+    /// KWin script tick-tock-menubar-alt delivers this tap instead.
+    void menuBarRequested(qreal x, qreal y);
     /// Zoom on the bare Timepiece, no pie open (format 5): grow (+) or shrink
     /// (-) the clock by `delta` notches (rule 1.15).
     void timepieceZoomRequested(int delta);

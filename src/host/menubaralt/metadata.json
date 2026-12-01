@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [ { "Name": "Tick-Tock contributors" } ],
+        "Description": "Alt tapped alone opens the focused app's menu bar as a Tick-Tock pie (artbook rule 2.36)",
+        "EnabledByDefault": false,
+        "Id": "tick-tock-menubar-alt",
+        "License": "GPL-2.0-or-later",
+        "Name": "Tick-Tock menu bar pie on Alt",
+        "Version": "0.1"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

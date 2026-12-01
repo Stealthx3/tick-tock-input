@@ -51,6 +51,7 @@ enum class IntentKind {
     Pull, ///< An analog trigger, `amount` 0 to 1 (pull past the rim; version 3).
     Step2, ///< A step on an open control's second axis, `delta` +1 or -1 (version 3).
     Overlay, ///< Open or close the widget overlay on the screen in use (rule 5.7; version 3).
+    SummonMenuBar, ///< Open the focused app's menu bar as a pie at (x, y) (rule 2.36; version 6).
 };
 
 struct Intent {
@@ -115,7 +116,7 @@ struct Matrix {
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";
-inline constexpr int MatrixFormatVersion = 5;
+inline constexpr int MatrixFormatVersion = 6;
 
 struct MatrixReadResult {
     std::optional<Matrix> matrix;

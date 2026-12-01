@@ -1,6 +1,6 @@
 {
   "format": "org.ticktock.input-matrix",
-  "version": 5,
+  "version": 6,
   "device": "desktop",
   "release": 1,
   "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), desktop rows in release 1 (plan section 2); artbook rules 1.2, 1.4, 1.11, 1.12, 1.15 (and the bare Timepiece's zoom, the maintainer's decision of 1 December 2026), 2.7, 2.9, 2.10, 5.7",
@@ -49,6 +49,7 @@
       "source": "Desktop · Keyboard only",
       "bindings": [
         { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta at the focused item. PLACEHOLDER: at the pointer until the focus position is known" },
+        { "event": "key-tap", "control": "Alt", "when": "closed", "intent": "summon-menu-bar", "note": "Alt tapped alone opens the focused app's menu bar as a pie at the pointer, for apps that export it (rule 2.36). In a session the KWin script tick-tock-menubar-alt delivers it to tick-tock-context-pies; the app sees the Alt tap too" },
         { "event": "key", "control": "Menu", "when": "closed", "intent": "summon-context", "activates": true, "note": "Menu key at the focus or caret" },
         { "event": "key", "control": "Shift+F10", "when": "closed", "intent": "summon-context", "activates": true, "note": "Shift+F10 at the focus or caret" },
         { "event": "key", "control": "Up", "when": "control", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: on an open control, Up raises the value (arrow keys step, plate p. 38)" },

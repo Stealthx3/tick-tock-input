@@ -1,0 +1,62 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// ticktock-contextpies-standin: stands in for tick-tock-context-pies' host in
+// the menu-bar Alt tap's end-to-end test. It owns org.ticktock.ContextPies on
+// the session bus, exports /ContextPies (org.ticktock.ContextPies) with
+// ShowMenuBar(s window, i x, i y) -> b, and writes each call it receives to
+// the log file named on its command line.
+//
+// Usage: ticktock-contextpies-standin <log file>
+
+#include <QCoreApplication>
+#include <QDBusConnection>
+#include <QFile>
+
+class ContextPiesStandIn : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.ticktock.ContextPies")
+
+public:
+    explicit ContextPiesStandIn(const QString &log)
+        : m_log(log)
+    {
+    }
+
+public Q_SLOTS:
+    Q_SCRIPTABLE bool ShowMenuBar(const QString &window, int x, int y)
+    {
+        write(QStringLiteral("ShowMenuBar %1 %2,%3").arg(window.isEmpty() ? QStringLiteral("-") : QStringLiteral("window")).arg(x).arg(y));
+        return true;
+    }
+
+private:
+    void write(const QString &line)
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append | QIODevice::Text)) {
+            f.write(line.toUtf8() + '\n');
+        }
+    }
+    QString m_log;
+};
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    if (argc < 2) {
+        qCritical("usage: ticktock-contextpies-standin <log file>");
+        return 2;
+    }
+    ContextPiesStandIn standIn(QString::fromLocal8Bit(argv[1]));
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.registerObject(QStringLiteral("/ContextPies"), &standIn, QDBusConnection::ExportScriptableSlots)
+        || !bus.registerService(QStringLiteral("org.ticktock.ContextPies"))) {
+        qCritical("ticktock-contextpies-standin: cannot take org.ticktock.ContextPies on the session bus");
+        return 1;
+    }
+    return app.exec();
+}
+
+#include "contextpiesstandin.moc"
