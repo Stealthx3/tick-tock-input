@@ -73,6 +73,18 @@ public:
     }
 };
 
+// A controller that knows what is aimed (version 9: the host's itemContext).
+class MockItemContextController : public MockController
+{
+    Q_OBJECT
+
+public:
+    Q_INVOKABLE void itemContext(qreal x, qreal y)
+    {
+        calls << QStringLiteral("itemContext %1 %2").arg(x).arg(y);
+    }
+};
+
 class MockControlHost : public MockController
 {
     Q_OBJECT
@@ -387,6 +399,27 @@ private Q_SLOTS:
         const QStringList pressAndRelease = pie.calls.filter(QRegularExpression(QStringLiteral("^pointer(Pressed|Released)")));
         QCOMPARE(pressAndRelease, QStringList({QStringLiteral("pointerPressed 140 60"), QStringLiteral("pointerReleased 140 60")}));
         area->setParentItem(nullptr);
+    }
+
+    void itemContextOrBack()
+    {
+        // Version 9: the context trigger on an open pie calls the
+        // controller's itemContext() when it has one, else back() as before.
+        MockItemContextController host;
+        host.controlActive = false;
+        auto area = makeArea(&host);
+        QVERIFY(area);
+        key(area.get(), Qt::Key_Menu);
+        QCOMPARE(host.calls, QStringList({QStringLiteral("itemContext -1 -1")}));
+        key(area.get(), Qt::Key_Escape);
+        QCOMPARE(host.calls.last(), QStringLiteral("back"));
+
+        MockController plain;
+        plain.controlActive = false;
+        auto other = makeArea(&plain);
+        QVERIFY(other);
+        key(other.get(), Qt::Key_Menu);
+        QCOMPARE(plain.calls, QStringList({QStringLiteral("back")}));
     }
 
     void altTapOpensTheMenuBar()

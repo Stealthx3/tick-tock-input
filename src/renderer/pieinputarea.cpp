@@ -289,6 +289,16 @@ void PieInputArea::apply(const Intent &i)
     case IntentKind::Back:
         QMetaObject::invokeMethod(c, "back");
         break;
+    case IntentKind::ItemContext:
+        // Version 9: a controller that knows what is aimed opens its context
+        // (an app slice's app-icon pie) or goes back itself; any other goes
+        // back a level, then closes, as before (rule 1.12).
+        if (controllerHas("itemContext(double,double)")) {
+            QMetaObject::invokeMethod(c, "itemContext", Q_ARG(qreal, i.x), Q_ARG(qreal, i.y));
+        } else {
+            QMetaObject::invokeMethod(c, "back");
+        }
+        break;
     case IntentKind::Zoom:
         QMetaObject::invokeMethod(c, "zoomBy", Q_ARG(int, i.delta));
         break;
