@@ -49,7 +49,7 @@ QString kinds(const std::vector<Intent> &intents)
 {
     QStringList s;
     for (const Intent &i : intents) {
-        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay", "SummonMenuBar", "ScrollList"};
+        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay", "SummonMenuBar", "ItemContext", "ScrollList"};
         s << QString::fromLatin1(names[int(i.kind)]);
     }
     return s.join(QLatin1Char(','));
@@ -109,10 +109,10 @@ private Q_SLOTS:
         QTest::newRow("touch drag aims") << "touch-screen" << true << "touch-screen" << "move" << "" << "Aim" << "touch-screen";
         // Back and out.
         QTest::newRow("Esc goes back, mouse stays active") << "mouse" << true << "keyboard" << "key" << "Esc" << "Back" << "mouse";
-        QTest::newRow("right-click goes back") << "mouse" << true << "mouse" << "release" << "right" << "Back" << "mouse";
-        QTest::newRow("two-finger tap goes back") << "touchpad" << true << "touchpad" << "release" << "right" << "Back" << "touchpad";
-        QTest::newRow("barrel goes back") << "pen" << true << "pen" << "press" << "barrel" << "Back" << "pen";
-        QTest::newRow("touch hold goes back") << "touch-screen" << true << "touch-screen" << "hold" << "" << "Back" << "touch-screen";
+        QTest::newRow("right-click: the item's context") << "mouse" << true << "mouse" << "release" << "right" << "ItemContext" << "mouse";
+        QTest::newRow("two-finger tap: the item's context") << "touchpad" << true << "touchpad" << "release" << "right" << "ItemContext" << "touchpad";
+        QTest::newRow("barrel: the item's context") << "pen" << true << "pen" << "press" << "barrel" << "ItemContext" << "pen";
+        QTest::newRow("touch hold lifted: the item's context") << "touch-screen" << true << "touch-screen" << "hold" << "" << "ItemContext" << "touch-screen";
         // Zoom.
         QTest::newRow("Ctrl+plus grows") << "mouse" << true << "keyboard" << "key" << "Ctrl+=" << "Zoom" << "mouse";
         // Held by the pie (rule 1.11).
@@ -154,7 +154,7 @@ private Q_SLOTS:
         out = router.handle(ev("mouse", "release", "right", 50, 5), true);
         QCOMPARE(kinds(out), QStringLiteral("Release")); // not Back
         out = router.handle(ev("mouse", "release", "right", 50, 5), true);
-        QCOMPARE(kinds(out), QStringLiteral("Back")); // a later right-click is Back
+        QCOMPARE(kinds(out), QStringLiteral("ItemContext")); // a later right-click: the aimed item's context, else Back (version 9)
     }
 
     void zoomTakesTheDirection()
@@ -218,7 +218,7 @@ private Q_SLOTS:
             QVERIFY2(has({"summon-context", "summon-home"}, {When::Closed, When::Any}), QByteArray(name + ": no summon").constData());
             QVERIFY2(has({"aim", "step"}, {When::Open}), QByteArray(name + ": no aim").constData());
             QVERIFY2(has({"release", "select"}, {When::Open}), QByteArray(name + ": no select").constData());
-            QVERIFY2(has({"back"}, {When::Open}), QByteArray(name + ": no back").constData());
+            QVERIFY2(has({"back", "item-context"}, {When::Open}), QByteArray(name + ": no back").constData()); // item-context is Back unless an item has a context (version 9)
         }
         // The same, through the router, one device at a time.
         struct Step {
@@ -228,16 +228,16 @@ private Q_SLOTS:
         };
         const Step steps[] = {
             {"mouse", "press", "right", false, "SummonContext"},     {"mouse", "move", "", true, "Aim"},
-            {"mouse", "release", "left", true, "Release"},          {"mouse", "release", "right", true, "Back"},
+            {"mouse", "release", "left", true, "Release"},          {"mouse", "release", "right", true, "ItemContext"},
             {"touchpad", "press", "right", false, "SummonContext"}, {"touchpad", "move", "", true, "Aim"},
-            {"touchpad", "release", "left", true, "Release"},       {"touchpad", "release", "right", true, "Back"},
+            {"touchpad", "release", "left", true, "Release"},       {"touchpad", "release", "right", true, "ItemContext"},
             {"keyboard", "key-tap", "Meta", false, "SummonHome"},   {"keyboard", "key", "Menu", false, "SummonContext"},
             {"keyboard", "key", "Right", true, "Step"},             {"keyboard", "key-release", "Return", true, "Select"},
             {"keyboard", "key", "Esc", true, "Back"},               {"pen", "press", "barrel", false, "SummonContext"},
             {"pen", "move", "", true, "Aim"},                       {"pen", "release", "tip", true, "Release"},
-            {"pen", "press", "barrel", true, "Back"},               {"touch-screen", "hold", "", false, "SummonContext"},
+            {"pen", "press", "barrel", true, "ItemContext"},               {"touch-screen", "hold", "", false, "SummonContext"},
             {"touch-screen", "move", "", true, "Aim"},              {"touch-screen", "release", "", true, "Release"},
-            {"touch-screen", "hold", "", true, "Back"},
+            {"touch-screen", "hold", "", true, "ItemContext"},
         };
         for (const Step &s : steps) {
             InputRouter router(desktop(), s.input); // already the active input: no mode change in the way
@@ -448,6 +448,27 @@ private Q_SLOTS:
         QCOMPARE(kinds(r.handle(ev("mouse", "release", "left"), true)), QStringLiteral("Release"));
     }
 
+    // Version 9 (the maintainer's decision of 2 December 2026): on an open
+    // pie the context trigger asks for the aimed item's context; Esc and B
+    // stay Back. Keys carry no position.
+    void itemContext()
+    {
+        InputRouter r(desktop(), "keyboard");
+        auto out = r.handle(ev("keyboard", "key", "Menu"), true);
+        QCOMPARE(kinds(out), QStringLiteral("ItemContext"));
+        QCOMPARE(out.back().x, -1.0);
+        QCOMPARE(out.back().y, -1.0);
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Shift+F10"), true)), QStringLiteral("ItemContext"));
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Esc"), true)), QStringLiteral("Back"));
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Menu"), false)), QStringLiteral("SummonContext")); // no pie: summons as before
+        out = r.handle(ev("mouse", "release", "right", 120, 80), true);
+        QCOMPARE(kinds({out.back()}), QStringLiteral("ItemContext"));
+        QCOMPARE(out.back().x, 120.0);
+        InputRouter pad(withControllerDraft(), "controller");
+        QCOMPARE(kinds(pad.handle(ev("controller", "hold", "Menu"), true)), QStringLiteral("ItemContext"));
+        QCOMPARE(kinds(pad.handle(ev("controller", "press", "B"), true)), QStringLiteral("Back"));
+    }
+
     // Version 2 documents are still read; a newer version is refused.
     void versions()
     {
@@ -457,7 +478,7 @@ private Q_SLOTS:
         QVERIFY(r2.matrix);
         InputRouter router(*r2.matrix, "keyboard");
         QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true, true)), QStringLiteral("Step"));
-        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":9,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":10,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         // Versions 3 and 4 documents are still read.
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":4,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);

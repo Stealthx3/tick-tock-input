@@ -92,7 +92,7 @@ MatrixReadResult readMatrix(const std::string &json)
         return r;
     }
     static const std::vector<std::string> intents = {"summon-home", "summon-context", "aim",  "press", "release", "step",  "select", "back",
-                                                     "zoom",        "quick-select",   "turn", "twist", "jump",    "pull",  "step2",  "overlay", "summon-menu-bar", "scroll-list",
+                                                     "zoom",        "quick-select",   "turn", "twist", "jump",    "pull",  "step2",  "overlay", "summon-menu-bar", "scroll-list", "item-context",
                                                      "ignore"};
     static const std::vector<std::string> events = {"move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold", "stick", "trigger", "gesture", "drag", "key-release"};
     Matrix m;
@@ -334,6 +334,13 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
             i.kind = IntentKind::Overlay;
         } else if (b.intent == "summon-menu-bar") {
             i.kind = IntentKind::SummonMenuBar;
+        } else if (b.intent == "item-context") {
+            // Version 9: the host opens the aimed item's context (an app
+            // slice's app-icon pie) or goes back. Keys have no position.
+            i.kind = IntentKind::ItemContext;
+            if (e.event == "key" || e.event == "key-release" || e.device == "controller") {
+                i.x = i.y = -1;
+            }
         } else if (b.intent == "scroll-list") {
             // The data is screen-natural (Up, a wheel turned up, toward the
             // top of the screen: negative); the host says which way the

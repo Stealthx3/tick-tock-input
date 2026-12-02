@@ -54,6 +54,7 @@ enum class IntentKind {
     Step2, ///< A step on an open control's second axis, `delta` +1 or -1 (version 3).
     Overlay, ///< Open or close the widget overlay on the screen in use (rule 5.7; version 3).
     SummonMenuBar, ///< Open the focused app's menu bar as a pie at (x, y) (rule 2.36; version 6).
+    ItemContext, ///< The context trigger on an open pie: the aimed item's context at (x, y), -1, -1 from the keyboard (version 9; else Back, rule 1.12).
     ScrollList, ///< Scroll the list under the input by `amount` in the unit `text` ("rows", "pixels", "pages", "ends"); positive toward older (version 7).
 };
 
@@ -121,7 +122,7 @@ struct Matrix {
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";
-inline constexpr int MatrixFormatVersion = 8;
+inline constexpr int MatrixFormatVersion = 9;
 
 struct MatrixReadResult {
     std::optional<Matrix> matrix;

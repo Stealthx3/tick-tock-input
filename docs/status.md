@@ -110,6 +110,10 @@ Branch `menubar-alt-no-switcher-ui`: without a render node the test is skipped (
 
 Branch `activate-on-release`. The maintainer's rule of 1 December 2026: summon → aim → activate, or summon → hold activate → aim → let go; movement alone never chooses, pull slices excepted. Audit of every row, agreed with tick-tock-pie-engine (which removes its one movement commit, the node chain's submenu at rim + commit distance): no input row selects on movement or distance. Changes: Enter and the draft controller's A choose as they are let go (`key-release`, `release`), only for a press made with the pie open, so holding them while stepping and letting go chooses; on a touch screen a hold on an open pie cancels only when lifted without moving, and a hold that moves on is a stroke. Held summons keep handing their release to the engine (one-stroke choice). Tests: `core.router` (`activateOnRelease`, the table, the done check), `renderer.pieinputarea` (the controller's A; `touchHoldOnAnOpenPie`, added after the merge: held still and lifted cancels with no release, a hold that moves on is released where it lifts; `touchHoldSummonsAndChoosesOnRelease`: a touch hold with no pie open asks for the context pie held, and its lift over a slice reaches the engine as a release; `mouseHeldSummonAndClick`: a right press summons held and its release over a slice is a release, a left click on an open pie a press and a release).
 
+## Matrix format version 9: the aimed item's context (in review)
+
+Branch `item-context`, for tick-tock-home-search's app-icon pie (the maintainer's decision of 2 December 2026), agreed with home-search. On an open pie every row's context trigger gives `item-context` instead of `back`: right-click and a two-finger tap (on the right button's release, its press held as before), the pen's barrel, a touch hold lifted without moving, the Menu key and Shift+F10 (new on an open pie), the draft controller's Menu held 2 s. `PieInputArea` calls the controller's `itemContext(x, y)` when it has one (-1, -1 from keys and the controller), which opens the aimed app's app-icon pie or goes back itself; a controller without it goes back as before. Esc and B stay back. Tests: `core.router` (`itemContext`, the table, the done check), `renderer.pieinputarea` (`itemContextOrBack`).
+
 ## Next
 
 - Formats 3 to 8 are merged (the last: scrolling a list for recall, the pie navigation rule), with the Alt tap's KWin script and its end-to-end test. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; notifications' recall uses format 7.
@@ -139,7 +143,7 @@ Branch `activate-on-release`. The maintainer's rule of 1 December 2026: summon �
 
 ## Interface needs
 
-- The matrix data is a shared interface (format version 8). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
+- The matrix data is a shared interface (format version 9). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
 - From tick-tock-controls: `ControlHost.aim(angle, tilt)`, `pull(amount)` and `step2(delta)`, called by name; and (format 4) a `pullAimed` property, true while the open pie's aimed slice is an enabled pull slice, so the trigger can pull it.
 - For hosts that open a pie outside a `PieInputArea` (the Table's widget pie): `ModuleInfo.modeFor(input)` for the `mode` to pass, and `ModuleInfo.holdTiming(input)`.
 - For hosts that time a press and hold (tick-tock-context-pies' title bar hook, the Timepiece): read the row's timing from `PieInputArea.holdTiming(input)` or `Matrix::holdTiming`, or the `hold` object in the installed `desktop-release1.json`.
@@ -148,4 +152,5 @@ Branch `activate-on-release`. The maintainer's rule of 1 December 2026: summon �
 - For tick-tock-notifications (format 7): a `PieInputArea` over recall's band with `overList: true` and `listOlderUp` set from its edge, handling `listScrollRequested(amount, unit)`; drags stay in its own handler.
 - From tick-tock-context-pies: `org.ticktock.ContextPies /ContextPies ShowMenuBar(s window, i x, i y) -> b`, called by the KWin script `tick-tock-menubar-alt`; for tick-tock-shell, the session enables that script in kwinrc.
 - From tick-tock-table: `org.ticktock.Table.Overlay.Summon(output)` on plasmashell's connection, as documented there.
+- For controllers that know what is aimed (tick-tock-home-search's Home.qml, format 9): an invokable `itemContext(real x, real y)` that opens the aimed item's context or calls `back()`; x, y are -1, -1 from keys and the controller.
 - From tick-tock-pie-engine: `PieController`'s invokable methods (`pointerMoved`, `pointerPressed`, `pointerReleased`, `step`, `select`, `back`, `zoomBy`, `quickSelect`) and its `mode` and `open` properties, used by name.
