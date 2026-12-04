@@ -118,6 +118,10 @@ Branch `item-context`, for tick-tock-home-search's app-icon pie (the maintainer'
 
 Branch `zoom-input-settings`, check 6.4 "zoom inputs". Installed kcfg `ticktock-input.kcfg`, group `[Input]` of `ticktockrc`: `ZoomWheel`, `ZoomPinch`, `ZoomKeys`, `ZoomTriggers` (bool, default true). `PieInputArea` reads them and follows KConfig change notifications; a switched-off kind of zoom is held, not passed to a later binding. `InputRouter::setZoomInputs` for other hosts.
 
+## Input in use, told to the pie (in review)
+
+`PieInputArea` sets `PieController.input` (tick-tock-pie-engine#55) when the active input changes and when a controller is set: `mouse`, `touchpad`, `keyboard`, `pen`, `controller`, and `touch` for the touch screen.
+
 ## Next
 
 - Formats 3 to 8 are merged (the last: scrolling a list for recall, the pie navigation rule), with the Alt tap's KWin script and its end-to-end test. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; notifications' recall uses format 7.

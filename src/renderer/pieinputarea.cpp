@@ -65,6 +65,7 @@ void PieInputArea::setController(QObject *controller)
 {
     if (controller != m_controller) {
         m_controller = controller;
+        tellInput();
         Q_EMIT controllerChanged();
     }
 }
@@ -243,6 +244,16 @@ bool PieInputArea::controllerHas(const char *signature) const
     return m_controller && m_controller->metaObject()->indexOfMethod(signature) >= 0;
 }
 
+void PieInputArea::tellInput() const
+{
+    const QString input = activeInput();
+    if (!m_controller || input.isEmpty()) {
+        return;
+    }
+    // The engine calls the touch screen "touch"; the other names are the matrix's.
+    m_controller->setProperty("input", input == QLatin1String("touch-screen") ? QStringLiteral("touch") : input);
+}
+
 std::size_t PieInputArea::route(const RawEvent &raw)
 {
     if (!m_router) {
@@ -255,6 +266,7 @@ std::size_t PieInputArea::route(const RawEvent &raw)
     const std::vector<Intent> intents = m_router->handle(raw, PieState{pieOpen(), controlActive(), pullAimed(), m_onTimepiece, m_overList, m_listOlderUp});
     qCDebug(lcInput) << raw.device.c_str() << raw.event.c_str() << raw.control.c_str() << raw.x << raw.y << "->" << intents.size() << "intent(s)";
     if (m_router->activeInput() != before) {
+        tellInput();
         Q_EMIT activeInputChanged();
     }
     for (const Intent &i : intents) {

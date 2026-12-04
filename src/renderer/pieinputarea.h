@@ -154,6 +154,8 @@ private:
     int touchHoldMs() const;
     qreal touchHoldTolerance() const;
     bool controllerHas(const char *signature) const;
+    /// Sets the controller's `input` to the active input, for its hints.
+    void tellInput() const;
     /// Returns how many intents the event gave.
     std::size_t route(const ticktock::input::RawEvent &raw);
     void apply(const ticktock::input::Intent &intent);
