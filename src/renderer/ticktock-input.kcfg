@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: Tick-Tock contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+
+The input layer's settings (decided 2026-12-01: KConfigXT in every
+repository, each writing its own group of ~/.config/ticktockrc). Which inputs
+zoom a pie, or the bare Timepiece (artbook rule 1.15; check 6.4). The input
+layer only reads these.
+-->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name="ticktockrc"/>
+  <group name="Input">
+    <entry name="ZoomWheel" type="Bool">
+      <label>Ctrl and the scroll wheel zoom</label>
+      <default>true</default>
+    </entry>
+    <entry name="ZoomPinch" type="Bool">
+      <label>A pinch zooms (touchpad and touch screen)</label>
+      <default>true</default>
+    </entry>
+    <entry name="ZoomKeys" type="Bool">
+      <label>Ctrl with plus and minus zoom</label>
+      <default>true</default>
+    </entry>
+    <entry name="ZoomTriggers" type="Bool">
+      <label>A controller's triggers zoom (release 2)</label>
+      <default>true</default>
+    </entry>
+  </group>
+</kcfg>

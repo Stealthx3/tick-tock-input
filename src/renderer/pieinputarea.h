@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include <KConfigWatcher>
+
 #include <QBasicTimer>
 #include <QHash>
 #include <QPointer>
@@ -152,6 +154,8 @@ private:
     int touchHoldMs() const;
     qreal touchHoldTolerance() const;
     bool controllerHas(const char *signature) const;
+    /// Sets the controller's `input` to the active input, for its hints.
+    void tellInput() const;
     /// Returns how many intents the event gave.
     std::size_t route(const ticktock::input::RawEvent &raw);
     void apply(const ticktock::input::Intent &intent);
@@ -166,6 +170,8 @@ private:
     QPointer<QObject> m_controller;
     QString m_matrixPath;
     QStringList m_extraMatrixPaths;
+    void applySettings();
+    KConfigWatcher::Ptr m_watcher;
     bool m_onTimepiece = false;
     bool m_overList = false;
     bool m_listOlderUp = false;

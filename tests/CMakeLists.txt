@@ -11,7 +11,7 @@ find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
 include(ECMAddTests)
 ecm_add_test(router_test.cpp
     TEST_NAME tick-tock-input.core.router
-    LINK_LIBRARIES TickTock::InputCore Qt6::Test)
+    LINK_LIBRARIES KF6::ConfigCore TickTock::InputCore Qt6::Test)
 target_compile_definitions(tick-tock-input.core.router PRIVATE MATRIX_FILE="${PROJECT_SOURCE_DIR}/data/desktop-release1.json"
     CONTROLLER_DRAFT_FILE="${PROJECT_SOURCE_DIR}/data/controller-release2-draft.json")
 
@@ -21,7 +21,7 @@ if(TICKTOCK_BUILD_RENDERER)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Qml Quick)
     ecm_add_test(pieinputarea_test.cpp
         TEST_NAME tick-tock-input.renderer.pieinputarea
-        LINK_LIBRARIES Qt6::Qml Qt6::Quick Qt6::Test)
+        LINK_LIBRARIES KF6::ConfigCore Qt6::Qml Qt6::Quick Qt6::Test)
     target_compile_definitions(tick-tock-input.renderer.pieinputarea PRIVATE MATRIX_FILE="${PROJECT_SOURCE_DIR}/data/desktop-release1.json"
         CONTROLLER_DRAFT_FILE="${PROJECT_SOURCE_DIR}/data/controller-release2-draft.json")
     add_dependencies(tick-tock-input.renderer.pieinputarea TickTockInputQml)

@@ -7,7 +7,10 @@
 // ControlHost, which has aim, pull and step2, and for a plain PieController,
 // which has none of them.
 
+#include <KConfig>
+#include <KConfigGroup>
 #include <QCoreApplication>
+#include <QTemporaryDir>
 #include <QKeyEvent>
 #include <QPointingDevice>
 #include <QQmlComponent>
@@ -26,11 +29,13 @@ class MockController : public QObject
     Q_PROPERTY(bool open MEMBER open)
     Q_PROPERTY(bool controlActive MEMBER controlActive)
     Q_PROPERTY(int mode MEMBER mode)
+    Q_PROPERTY(QString input MEMBER input)
 
 public:
     bool open = true;
     bool controlActive = true;
     int mode = 0;
+    QString input = QStringLiteral("mouse");
     QStringList calls;
 
     Q_INVOKABLE void pointerMoved(qreal x, qreal y)
@@ -112,6 +117,7 @@ class PieInputAreaTest : public QObject
     Q_OBJECT
 
     QQmlEngine m_engine;
+    QTemporaryDir m_configHome;
 
     std::unique_ptr<QQuickItem> makeArea(QObject *controller)
     {
@@ -141,6 +147,13 @@ class PieInputAreaTest : public QObject
     }
 
 private Q_SLOTS:
+    void initTestCase()
+    {
+        // The tests' own ticktockrc, never the user's.
+        QVERIFY(m_configHome.isValid());
+        qputenv("XDG_CONFIG_HOME", m_configHome.path().toLocal8Bit());
+    }
+
     void gamepadReachesAControl()
     {
         MockControlHost host;
@@ -190,6 +203,7 @@ private Q_SLOTS:
         auto area = makeArea(&pie);
         QVERIFY(area);
         key(area.get(), Qt::Key_Right);
+        QCOMPARE(pie.input, QStringLiteral("keyboard"));
         QMetaObject::invokeMethod(area.get(), "gamepadStick", Q_ARG(QString, QStringLiteral("left")), Q_ARG(qreal, 0), Q_ARG(qreal, -1));
         QMetaObject::invokeMethod(area.get(), "gamepadTrigger", Q_ARG(QString, QStringLiteral("right")), Q_ARG(qreal, 1));
         QCOMPARE(pie.calls, QStringList({QStringLiteral("step 1")}));
@@ -323,6 +337,11 @@ private Q_SLOTS:
         QTest::touchEvent(&window, screen.get()).release(0, QPoint(52, 51));
         QVERIFY(pie.calls.contains(QStringLiteral("back")));
         QVERIFY(!pie.calls.join(u';').contains(QStringLiteral("pointerReleased")));
+        QCOMPARE(pie.input, QStringLiteral("touch")); // the engine's name for the touch screen
+        MockPointerController later;
+        area->setProperty("controller", QVariant::fromValue<QObject *>(&later));
+        QCOMPARE(later.input, QStringLiteral("touch"));
+        area->setProperty("controller", QVariant::fromValue<QObject *>(&pie));
 
         pie.calls.clear();
         QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50));
@@ -420,6 +439,27 @@ private Q_SLOTS:
         QVERIFY(other);
         key(other.get(), Qt::Key_Menu);
         QCOMPARE(plain.calls, QStringList({QStringLiteral("back")}));
+    }
+
+    void zoomSettingsFromTicktockrc()
+    {
+        // ticktockrc [Input] (the input kcfg): a switched-off input zooms nothing.
+        auto write = [](bool wheel) {
+            KConfig c(QStringLiteral("ticktockrc"));
+            c.group(QStringLiteral("Input")).writeEntry("ZoomWheel", wheel);
+            c.sync();
+        };
+        write(false);
+        MockController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        ctrlWheel(area.get(), 1);
+        QVERIFY(!pie.calls.contains(QStringLiteral("zoomBy 1")));
+        write(true);
+        auto again = makeArea(&pie);
+        ctrlWheel(again.get(), 1);
+        QVERIFY(pie.calls.contains(QStringLiteral("zoomBy 1")));
     }
 
     void altTapOpensTheMenuBar()

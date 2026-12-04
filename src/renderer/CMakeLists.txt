@@ -9,5 +9,8 @@ target_sources(TickTockInputQml PRIVATE
     moduleinfo.cpp moduleinfo.h
     pieinputarea.cpp pieinputarea.h
 )
-target_link_libraries(TickTockInputQml PRIVATE Qt6::Qml Qt6::Quick TickTock::InputCore)
+# The input layer's settings (ticktockrc [Input]): InputSettings, KConfigXT.
+kconfig_add_kcfg_files(TickTockInputQml ticktock-input.kcfgc)
+install(FILES ticktock-input.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR})
+target_link_libraries(TickTockInputQml PRIVATE Qt6::Qml Qt6::Quick TickTock::InputCore KF6::ConfigCore)
 ecm_finalize_qml_module(TickTockInputQml DESTINATION ${KDE_INSTALL_QMLDIR})

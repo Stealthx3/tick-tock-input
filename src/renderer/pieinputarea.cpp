@@ -3,6 +3,7 @@
 
 #include "pieinputarea.h"
 #include "matrixfile.h"
+#include "ticktock-input.h"
 
 #include <QFile>
 #include <QLoggingCategory>
@@ -37,6 +38,17 @@ PieInputArea::PieInputArea(QQuickItem *parent)
     setAcceptedMouseButtons(Qt::AllButtons);
     setAcceptHoverEvents(true);
     setAcceptTouchEvents(true);
+    // The settings (ticktockrc [Input]) as they are now, and as a settings
+    // page changes them (KConfig's change notification).
+    InputSettings::self()->sharedConfig()->reparseConfiguration();
+    InputSettings::self()->load();
+    m_watcher = KConfigWatcher::create(InputSettings::self()->sharedConfig());
+    connect(m_watcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group) {
+        if (group.name() == QLatin1String("Input")) {
+            InputSettings::self()->load();
+            applySettings();
+        }
+    });
     setFlag(ItemIsFocusScope);
     setActiveFocusOnTab(true);
     setFocus(true);
@@ -53,6 +65,7 @@ void PieInputArea::setController(QObject *controller)
 {
     if (controller != m_controller) {
         m_controller = controller;
+        tellInput();
         Q_EMIT controllerChanged();
     }
 }
@@ -125,7 +138,16 @@ void PieInputArea::loadMatrix()
     }
     m_lastError.clear();
     m_router = std::make_unique<InputRouter>(std::move(*r.matrix));
+    applySettings();
     Q_EMIT matrixChanged();
+}
+
+void PieInputArea::applySettings()
+{
+    if (m_router) {
+        InputSettings *s = InputSettings::self();
+        m_router->setZoomInputs({s->zoomWheel(), s->zoomPinch(), s->zoomKeys(), s->zoomTriggers()});
+    }
 }
 
 bool PieInputArea::onTimepiece() const
@@ -222,6 +244,16 @@ bool PieInputArea::controllerHas(const char *signature) const
     return m_controller && m_controller->metaObject()->indexOfMethod(signature) >= 0;
 }
 
+void PieInputArea::tellInput() const
+{
+    const QString input = activeInput();
+    if (!m_controller || input.isEmpty()) {
+        return;
+    }
+    // The engine calls the touch screen "touch"; the other names are the matrix's.
+    m_controller->setProperty("input", input == QLatin1String("touch-screen") ? QStringLiteral("touch") : input);
+}
+
 std::size_t PieInputArea::route(const RawEvent &raw)
 {
     if (!m_router) {
@@ -234,6 +266,7 @@ std::size_t PieInputArea::route(const RawEvent &raw)
     const std::vector<Intent> intents = m_router->handle(raw, PieState{pieOpen(), controlActive(), pullAimed(), m_onTimepiece, m_overList, m_listOlderUp});
     qCDebug(lcInput) << raw.device.c_str() << raw.event.c_str() << raw.control.c_str() << raw.x << raw.y << "->" << intents.size() << "intent(s)";
     if (m_router->activeInput() != before) {
+        tellInput();
         Q_EMIT activeInputChanged();
     }
     for (const Intent &i : intents) {
@@ -516,6 +549,9 @@ void PieInputArea::touchEvent(QTouchEvent *e)
         return;
     }
     const QPointF p = e->points().first().position();
+    // Qt 6.12 also reports a hover from the mouse's pointer where the finger is:
+    // noted here, it is a still pointer and does not make the mouse active.
+    movedTo(p);
     if (e->points().size() >= 2 && e->type() != QEvent::TouchEnd && e->type() != QEvent::TouchCancel) {
         // Two fingers: a twist turns an open control anywhere on the pie
         // (rule 2.9) and a pinch zooms (rule 1.15). The single-finger stroke

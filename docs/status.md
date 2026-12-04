@@ -114,6 +114,14 @@ Branch `activate-on-release`. The maintainer's rule of 1 December 2026: summon â
 
 Branch `item-context`, for tick-tock-home-search's app-icon pie (the maintainer's decision of 2 December 2026), agreed with home-search. On an open pie every row's context trigger gives `item-context` instead of `back`: right-click and a two-finger tap (on the right button's release, its press held as before), the pen's barrel, a touch hold lifted without moving, the Menu key and Shift+F10 (new on an open pie), the draft controller's Menu held 2 s. `PieInputArea` calls the controller's `itemContext(x, y)` when it has one (-1, -1 from keys and the controller), which opens the aimed app's app-icon pie or goes back itself; a controller without it goes back as before. Esc and B stay back. Tests: `core.router` (`itemContext`, the table, the done check), `renderer.pieinputarea` (`itemContextOrBack`).
 
+## Zoom input settings (in review)
+
+Branch `zoom-input-settings`, check 6.4 "zoom inputs". Installed kcfg `ticktock-input.kcfg`, group `[Input]` of `ticktockrc`: `ZoomWheel`, `ZoomPinch`, `ZoomKeys`, `ZoomTriggers` (bool, default true). `PieInputArea` reads them and follows KConfig change notifications; a switched-off kind of zoom is held, not passed to a later binding. `InputRouter::setZoomInputs` for other hosts.
+
+## Input in use, told to the pie (in review)
+
+`PieInputArea` sets `PieController.input` (tick-tock-pie-engine#55) when the active input changes and when a controller is set: `mouse`, `touchpad`, `keyboard`, `pen`, `controller`, and `touch` for the touch screen.
+
 ## Next
 
 - Formats 3 to 8 are merged (the last: scrolling a list for recall, the pie navigation rule), with the Alt tap's KWin script and its end-to-end test. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; notifications' recall uses format 7.

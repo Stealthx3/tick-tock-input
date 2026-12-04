@@ -469,6 +469,19 @@ private Q_SLOTS:
         QCOMPARE(kinds(pad.handle(ev("controller", "press", "B"), true)), QStringLiteral("Back"));
     }
 
+    // The settings' zoom switches (ticktockrc [Input], check 6.4).
+    void zoomSwitches()
+    {
+        InputRouter r(desktop(), "keyboard");
+        r.setZoomInputs({false, true, false, true});
+        QVERIFY(!kinds(r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 1), true)).contains(QStringLiteral("Zoom")));
+        QVERIFY(r.handle(ev("keyboard", "key", "Ctrl+="), true).empty()); // not a quick-select either
+        QCOMPARE(kinds(r.handle(ev("touchpad", "pinch", "", 0, 0, 1), true)).section(u',', -1), QStringLiteral("Zoom"));
+        r.setZoomInputs({true, false, true, true});
+        QVERIFY(!kinds(r.handle(ev("touchpad", "pinch", "", 0, 0, 1), true)).contains(QStringLiteral("Zoom")));
+        QCOMPARE(kinds(r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 1), true)).section(u',', -1), QStringLiteral("Zoom"));
+    }
+
     // Version 2 documents are still read; a newer version is refused.
     void versions()
     {
