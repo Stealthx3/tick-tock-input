@@ -549,6 +549,9 @@ void PieInputArea::touchEvent(QTouchEvent *e)
         return;
     }
     const QPointF p = e->points().first().position();
+    // Qt 6.12 also reports a hover from the mouse's pointer where the finger is:
+    // noted here, it is a still pointer and does not make the mouse active.
+    movedTo(p);
     if (e->points().size() >= 2 && e->type() != QEvent::TouchEnd && e->type() != QEvent::TouchCancel) {
         // Two fingers: a twist turns an open control anywhere on the pie
         // (rule 2.9) and a pinch zooms (rule 1.15). The single-finger stroke
