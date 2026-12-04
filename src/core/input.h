@@ -146,6 +146,15 @@ struct PieState {
 /// take it as a button (zoom). PLACEHOLDER: no design document sets it.
 inline constexpr double TriggerPressThreshold = 0.5;
 
+/// Which inputs may zoom (the shell's settings, ticktockrc [Input]); the
+/// matrix says what zooms, this switches a kind of input off.
+struct ZoomInputs {
+    bool wheel = true; ///< "scroll" bindings (Ctrl and the wheel).
+    bool pinch = true;
+    bool keys = true;
+    bool triggers = true;
+};
+
 /// Turns raw events into intents with a matrix. Tracks the active input and
 /// reports a mode change the moment it changes (rule 1.9; artbook p. 19).
 class InputRouter
@@ -162,6 +171,7 @@ public:
     {
         return m_active;
     }
+    void setZoomInputs(const ZoomInputs &z) { m_zoomInputs = z; }
     PieMode activeMode() const;
     const Matrix &matrix() const
     {
@@ -171,6 +181,7 @@ public:
 private:
     Matrix m_matrix;
     std::string m_active;
+    ZoomInputs m_zoomInputs;
     std::string m_heldSummon; ///< "<input>:<control>" of a press that summoned and is still held.
     std::set<std::string> m_pressedWhileOpen; ///< "<input>:<control>" of presses and keys made while a pie was open (version 8).
     std::map<std::string, double> m_triggers; ///< Last amount per "<input>:<trigger>".

@@ -243,6 +243,13 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
             || (b.when == When::List && !overList)) {
             continue;
         }
+        // A zoom switched off in the settings does nothing: the input is held,
+        // not handed to a later binding (Ctrl+= is not a quick-select then).
+        if (b.intent == "zoom"
+            && ((b.event == "scroll" && !m_zoomInputs.wheel) || (b.event == "pinch" && !m_zoomInputs.pinch)
+                || (b.event == "key" && !m_zoomInputs.keys) || (b.event == "trigger" && !m_zoomInputs.triggers))) {
+            return out;
+        }
         if (b.intent == "select" && (e.event == "release" || e.event == "key-release") && !pressedWhileOpen) {
             continue;
         }

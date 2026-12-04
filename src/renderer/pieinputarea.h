@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include <KConfigWatcher>
+
 #include <QBasicTimer>
 #include <QHash>
 #include <QPointer>
@@ -166,6 +168,8 @@ private:
     QPointer<QObject> m_controller;
     QString m_matrixPath;
     QStringList m_extraMatrixPaths;
+    void applySettings();
+    KConfigWatcher::Ptr m_watcher;
     bool m_onTimepiece = false;
     bool m_overList = false;
     bool m_listOlderUp = false;

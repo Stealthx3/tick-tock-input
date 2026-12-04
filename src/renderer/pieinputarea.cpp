@@ -3,6 +3,7 @@
 
 #include "pieinputarea.h"
 #include "matrixfile.h"
+#include "ticktock-input.h"
 
 #include <QFile>
 #include <QLoggingCategory>
@@ -37,6 +38,17 @@ PieInputArea::PieInputArea(QQuickItem *parent)
     setAcceptedMouseButtons(Qt::AllButtons);
     setAcceptHoverEvents(true);
     setAcceptTouchEvents(true);
+    // The settings (ticktockrc [Input]) as they are now, and as a settings
+    // page changes them (KConfig's change notification).
+    InputSettings::self()->sharedConfig()->reparseConfiguration();
+    InputSettings::self()->load();
+    m_watcher = KConfigWatcher::create(InputSettings::self()->sharedConfig());
+    connect(m_watcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group) {
+        if (group.name() == QLatin1String("Input")) {
+            InputSettings::self()->load();
+            applySettings();
+        }
+    });
     setFlag(ItemIsFocusScope);
     setActiveFocusOnTab(true);
     setFocus(true);
@@ -125,7 +137,16 @@ void PieInputArea::loadMatrix()
     }
     m_lastError.clear();
     m_router = std::make_unique<InputRouter>(std::move(*r.matrix));
+    applySettings();
     Q_EMIT matrixChanged();
+}
+
+void PieInputArea::applySettings()
+{
+    if (m_router) {
+        InputSettings *s = InputSettings::self();
+        m_router->setZoomInputs({s->zoomWheel(), s->zoomPinch(), s->zoomKeys(), s->zoomTriggers()});
+    }
 }
 
 bool PieInputArea::onTimepiece() const
