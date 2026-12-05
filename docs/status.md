@@ -138,7 +138,7 @@ The maintainer chose a three-finger click (middle click) on a title bar for the 
 ## Open points
 
 1. **Arrow keys**: Right and Down step clockwise, Left and Up counterclockwise (guess; the matrix says only "step around the ring").
-2. **Meta at the focused item** (keyboard row): opens at the pointer for now (placeholder).
+2. **Meta from the keyboard**: decided 4 December 2026, at the pointer in release 1.
 3. **Pen barrel button "cancels"**: read as back a level, then close (interpretation, as the case study notes).
 4. **Quick-select modifiers**: every Ctrl, Alt and Meta combination is offered to the open pie (which modifier carries what is a matrix open point).
 5. **Press and hold** on a touch screen: 500 ms and 12 px (placeholder; no document sets them). **Pinch**: 12% of pinch per zoom notch (placeholder, after the motion studies' 12% notch).

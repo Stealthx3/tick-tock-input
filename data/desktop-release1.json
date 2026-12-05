@@ -60,7 +60,7 @@
         { "event": "key", "control": "PgDown", "when": "list", "intent": "scroll-list", "unit": "pages", "delta": 1, "note": "Page Down moves a list a page toward the bottom" },
         { "event": "key", "control": "Home", "when": "list", "intent": "scroll-list", "unit": "ends", "delta": -1, "note": "Home goes to the newest entry" },
         { "event": "key", "control": "End", "when": "list", "intent": "scroll-list", "unit": "ends", "delta": 1, "note": "End goes to the oldest entry" },
-        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta at the focused item. PLACEHOLDER: at the pointer until the focus position is known" },
+        { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta at the pointer (the maintainer's decision of 4 December 2026, release 1)" },
         { "event": "key-tap", "control": "Alt", "when": "closed", "intent": "summon-menu-bar", "note": "Alt tapped alone opens the focused app's menu bar as a pie at the pointer, for apps that export it (rule 2.36). In a session the KWin script tick-tock-menubar-alt delivers it to tick-tock-context-pies; the app sees the Alt tap too" },
         { "event": "key", "control": "Menu", "when": "closed", "intent": "summon-context", "activates": true, "note": "Menu key at the focus or caret" },
         { "event": "key", "control": "Shift+F10", "when": "closed", "intent": "summon-context", "activates": true, "note": "Shift+F10 at the focus or caret" },
