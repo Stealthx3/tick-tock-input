@@ -4,6 +4,7 @@
 Type=Application
 Name=Tick-Tock first test
 Comment=Milestone M1 prototype: a pie of open windows on Meta
-Exec=tick-tock-first-test
+# The full path: KWin matches X-KDE-Wayland-Interfaces by it, not by a bare name.
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/tick-tock-first-test
 NoDisplay=true
 X-KDE-Wayland-Interfaces=org_kde_plasma_window_management

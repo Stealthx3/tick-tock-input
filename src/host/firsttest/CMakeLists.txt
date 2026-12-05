@@ -13,6 +13,7 @@ target_link_libraries(tick-tock-first-test PRIVATE
 install(TARGETS tick-tock-first-test ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 # KWin hands privileged Wayland interfaces only to programs whose desktop file
 # lists them (here, the window-management protocol libtaskmanager uses).
-install(FILES org.ticktock.FirstTest.desktop DESTINATION ${KDE_INSTALL_APPDIR})
+configure_file(org.ticktock.FirstTest.desktop.in org.ticktock.FirstTest.desktop @ONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.ticktock.FirstTest.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 # The KWin script that gives Meta and the pointer position (see main.cpp).
 install(DIRECTORY kwinscript/ DESTINATION ${KDE_INSTALL_DATADIR}/kwin/scripts/tick-tock-first-test)
