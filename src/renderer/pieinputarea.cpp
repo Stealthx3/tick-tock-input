@@ -64,6 +64,7 @@ QObject *PieInputArea::controller() const
 void PieInputArea::setController(QObject *controller)
 {
     if (controller != m_controller) {
+        dropActivate(); // tells the old controller; the press is not the new one's
         m_controller = controller;
         tellInput();
         Q_EMIT controllerChanged();
@@ -254,6 +255,32 @@ void PieInputArea::tellInput() const
     m_controller->setProperty("input", input == QLatin1String("touch-screen") ? QStringLiteral("touch") : input);
 }
 
+bool PieInputArea::activateHeld() const
+{
+    return m_activateHeld;
+}
+
+void PieInputArea::updateActivateHeld()
+{
+    const bool held = m_router && m_router->activateHeld();
+    if (held == m_activateHeld) {
+        return;
+    }
+    m_activateHeld = held;
+    if (controllerHas("activationHeld(bool)")) {
+        QMetaObject::invokeMethod(m_controller, "activationHeld", Q_ARG(bool, held));
+    }
+    Q_EMIT activateHeldChanged();
+}
+
+void PieInputArea::dropActivate()
+{
+    if (m_router) {
+        m_router->dropActivate();
+    }
+    updateActivateHeld();
+}
+
 std::size_t PieInputArea::route(const RawEvent &raw)
 {
     if (!m_router) {
@@ -269,6 +296,7 @@ std::size_t PieInputArea::route(const RawEvent &raw)
         tellInput();
         Q_EMIT activeInputChanged();
     }
+    updateActivateHeld(); // before the intents: it is false by the time of a select
     for (const Intent &i : intents) {
         apply(i);
     }
@@ -295,8 +323,12 @@ void PieInputArea::apply(const Intent &i)
         return;
     }
     if (i.kind == IntentKind::Zoom && !pieOpen()) {
-        // Only `when: timepiece` zooms with no pie open: the clock's own zoom.
-        Q_EMIT timepieceZoomRequested(i.delta);
+        // With no pie open only `when: list` and `when: timepiece` zoom.
+        if (m_overList) {
+            Q_EMIT listZoomRequested(i.delta);
+        } else {
+            Q_EMIT timepieceZoomRequested(i.delta);
+        }
         return;
     }
     QObject *c = m_controller;
@@ -487,6 +519,17 @@ void PieInputArea::gesture(const QString &name)
     route({"touchpad", "gesture", name.toStdString(), 0, 0, 0});
 }
 
+void PieInputArea::touchPinch(qreal change)
+{
+    // PLACEHOLDER, as for the other pinches: 12% of pinch is one notch.
+    m_hostPinch += change;
+    while (std::abs(m_hostPinch) >= 0.12) {
+        const qreal step = m_hostPinch > 0 ? 1 : -1;
+        m_hostPinch -= step * 0.12;
+        route({"touch-screen", "pinch", "", 0, 0, step});
+    }
+}
+
 void PieInputArea::mousePressEvent(QMouseEvent *e)
 {
     const QString d = deviceOf(e);
@@ -564,6 +607,7 @@ void PieInputArea::touchEvent(QTouchEvent *e)
             m_multiTouch = true;
             m_holdTimer.stop();
             m_touchPinch = 0;
+            dropActivate();
             if (controlActive()) {
                 // A control's own drag ends here; a pie's stroke is dropped
                 // instead, since releasing it would choose a slice.
@@ -744,6 +788,9 @@ void PieInputArea::itemChange(ItemChange change, const ItemChangeData &value)
 {
     if (change == ItemVisibleHasChanged && value.boolValue) {
         m_pointerSeen = false; // learn the pointer again each time the pie surface appears
+    }
+    if (change == ItemVisibleHasChanged && !value.boolValue) {
+        dropActivate();
     }
     QQuickItem::itemChange(change, value);
 }

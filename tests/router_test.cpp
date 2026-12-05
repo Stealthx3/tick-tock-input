@@ -421,7 +421,7 @@ private Q_SLOTS:
         QCOMPARE(one(fingers, list), QStringLiteral("pixels 30"));
         QCOMPARE(one(ev("keyboard", "key", "Home"), list), QStringLiteral("ends -1"));
         // Ctrl and the wheel, keys with no list binding, and a pie open: none.
-        QVERIFY(r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 1), list).empty());
+        QCOMPARE(kinds(r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 1), list)), QStringLiteral("Zoom")); // zooms the list
         QVERIFY(r.handle(ev("keyboard", "key", "Esc"), list).empty());
         PieState open = list;
         open.open = true;
@@ -506,7 +506,7 @@ private Q_SLOTS:
         QVERIFY(r2.matrix);
         InputRouter router(*r2.matrix, "keyboard");
         QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true, true)), QStringLiteral("Step"));
-        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":10,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":11,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         // Versions 3 and 4 documents are still read.
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":4,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);

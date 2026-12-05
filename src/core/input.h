@@ -122,7 +122,7 @@ struct Matrix {
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";
-inline constexpr int MatrixFormatVersion = 9;
+inline constexpr int MatrixFormatVersion = 10;
 
 struct MatrixReadResult {
     std::optional<Matrix> matrix;
@@ -167,6 +167,20 @@ public:
     std::vector<Intent> handle(const RawEvent &event, bool pieOpen, bool controlActive = false);
     std::vector<Intent> handle(const RawEvent &event, const PieState &pie);
 
+    /// The activate input (left button, pen tip, finger, Enter, a controller's
+    /// A: whatever the row binds to press or select) went down with a pie open
+    /// and is not up yet. A notification only: choosing still happens as the
+    /// matrix says.
+    bool activateHeld() const
+    {
+        return !m_activate.empty();
+    }
+    /// The release will not come (the surface hid, the stroke was dropped).
+    void dropActivate()
+    {
+        m_activate.clear();
+    }
+
     const std::string &activeInput() const
     {
         return m_active;
@@ -184,6 +198,7 @@ private:
     ZoomInputs m_zoomInputs;
     std::string m_heldSummon; ///< "<input>:<control>" of a press that summoned and is still held.
     std::set<std::string> m_pressedWhileOpen; ///< "<input>:<control>" of presses and keys made while a pie was open (version 8).
+    std::string m_activate; ///< "<input>:<control>" of the held activate input.
     std::map<std::string, double> m_triggers; ///< Last amount per "<input>:<trigger>".
     /// Scroll toward the next zoom notch per input: high-resolution wheels and
     /// touchpads report fractions of a notch, and only whole notches zoom.

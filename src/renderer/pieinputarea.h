@@ -57,6 +57,10 @@ class PieInputArea : public QQuickItem
     /// the bottom edge): listScrollRequested's sign flips, except for "ends".
     Q_PROPERTY(bool listOlderUp READ listOlderUp WRITE setListOlderUp NOTIFY listOlderUpChanged)
     Q_PROPERTY(QString activeInput READ activeInput NOTIFY activeInputChanged)
+    /// The activate input is down on an open pie (InputRouter::activateHeld),
+    /// for pressed-state drawing such as a hub's highlight. A controller with
+    /// activationHeld(bool) is called on each change.
+    Q_PROPERTY(bool activateHeld READ activateHeld NOTIFY activateHeldChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY matrixChanged)
 
 public:
@@ -77,6 +81,7 @@ public:
     void setOnTimepiece(bool on);
     QString activeInput() const;
     QString lastError() const;
+    bool activateHeld() const;
 
     /// The host reports a modifier tapped alone, which KWin delivers through
     /// its modifier-only shortcuts (Meta), with the pointer position.
@@ -93,6 +98,10 @@ public:
     Q_INVOKABLE void gamepadTrigger(const QString &trigger, qreal amount);
     /// A touchpad gesture the compositor recognised, such as "pinch-out-4".
     Q_INVOKABLE void gesture(const QString &name);
+    /// A two-finger touch pinch the host saw, as the change in scale (0.1:
+    /// 10% larger). For an area over a list, which takes no touches: a
+    /// PinchHandler on the list calls it.
+    Q_INVOKABLE void touchPinch(qreal change);
     /// The matrix row's press and hold timing (format 4): {ms, tolerance,
     /// isGuess, note}, or an empty map when the row has none. Hosts read it
     /// instead of hard-coding a hold time.
@@ -106,6 +115,7 @@ Q_SIGNALS:
     void controllerChanged();
     void matrixChanged();
     void activeInputChanged();
+    void activateHeldChanged();
     void onTimepieceChanged();
     void overListChanged();
     void listOlderUpChanged();
@@ -130,6 +140,8 @@ Q_SIGNALS:
     /// Zoom on the bare Timepiece, no pie open (format 5): grow (+) or shrink
     /// (-) the clock by `delta` notches (rule 1.15).
     void timepieceZoomRequested(int delta);
+    /// Zoom on a list, no pie open: grow (+) or shrink (-) it by `delta` notches.
+    void listZoomRequested(int delta);
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;
@@ -156,6 +168,9 @@ private:
     bool controllerHas(const char *signature) const;
     /// Sets the controller's `input` to the active input, for its hints.
     void tellInput() const;
+    /// Publishes the router's activateHeld when it changed.
+    void updateActivateHeld();
+    void dropActivate();
     /// Returns how many intents the event gave.
     std::size_t route(const ticktock::input::RawEvent &raw);
     void apply(const ticktock::input::Intent &intent);
@@ -173,6 +188,7 @@ private:
     void applySettings();
     KConfigWatcher::Ptr m_watcher;
     bool m_onTimepiece = false;
+    bool m_activateHeld = false;
     bool m_overList = false;
     bool m_listOlderUp = false;
     QString m_lastError;
@@ -182,6 +198,7 @@ private:
     QBasicTimer m_holdTimer; ///< Press and hold on a touch screen.
     bool m_holdArmed = false; ///< A touch held still on an open pie: lifted there, it cancels.
     QPointF m_touchStart;
+    qreal m_hostPinch = 0; ///< As m_pinch, for touchPinch().
     qreal m_pinch = 0; ///< Pinch steps not yet turned into a zoom notch.
     // Two fingers on a touch screen: a twist and a pinch.
     bool m_multiTouch = false; ///< Two fingers came down: the single-finger stroke is over.

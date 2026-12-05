@@ -17,6 +17,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QNativeGestureEvent>
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
@@ -33,10 +34,16 @@ class MockController : public QObject
 
 public:
     bool open = true;
+    bool isHeld = false;
     bool controlActive = true;
     int mode = 0;
     QString input = QStringLiteral("mouse");
     QStringList calls;
+
+    Q_INVOKABLE void activationHeld(bool held)
+    {
+        isHeld = held; // not in `calls`: other tests list those exactly
+    }
 
     Q_INVOKABLE void pointerMoved(qreal x, qreal y)
     {
@@ -291,7 +298,7 @@ private Q_SLOTS:
         QVERIFY(wheel.isAccepted());
         QWheelEvent ctrl(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
         QCoreApplication::sendEvent(area.get(), &ctrl);
-        QVERIFY(!ctrl.isAccepted());
+        QVERIFY(ctrl.isAccepted()); // Ctrl and the wheel zoom the list
 
         area->setProperty("listOlderUp", true);
         key(area.get(), Qt::Key_PageUp);
@@ -311,6 +318,127 @@ private Q_SLOTS:
         QCOMPARE(area->acceptedMouseButtons(), Qt::AllButtons);
         key(area.get(), Qt::Key_Down);
         QCOMPARE(scroll.count(), 4);
+    }
+
+    void listZoom()
+    {
+        MockController pie;
+        pie.open = false;
+        QQuickWindow window;
+        window.resize(200, 200);
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        area->setProperty("overList", true);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QSignalSpy zoom(area.get(), SIGNAL(listZoomRequested(int)));
+        QSignalSpy clock(area.get(), SIGNAL(timepieceZoomRequested(int)));
+        const auto last = [&] {
+            return zoom.isEmpty() ? 0 : zoom.last().at(0).toInt();
+        };
+
+        ctrlWheel(area.get(), 1);
+        QCOMPARE(zoom.count(), 1);
+        QCOMPARE(last(), 1);
+        key(area.get(), Qt::Key_Minus, Qt::ControlModifier);
+        QCOMPARE(last(), -1);
+        key(area.get(), Qt::Key_Equal, Qt::ControlModifier);
+        QCOMPARE(zoom.count(), 3);
+
+        // The touchpad's pinch reaches the area through the window.
+        std::unique_ptr<QPointingDevice> pad(QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad));
+        QNativeGestureEvent pinch(Qt::ZoomNativeGesture, pad.get(), 2, QPointF(50, 50), QPointF(50, 50), QPointF(50, 50), 0.13, QPointF());
+        QCoreApplication::sendEvent(&window, &pinch);
+        QCOMPARE(zoom.count(), 4);
+        QCOMPARE(last(), 1);
+
+        QMetaObject::invokeMethod(area.get(), "touchPinch", Q_ARG(qreal, -0.07));
+        QCOMPARE(zoom.count(), 4);
+        QMetaObject::invokeMethod(area.get(), "touchPinch", Q_ARG(qreal, -0.07));
+        QCOMPARE(last(), -1);
+
+        QMetaObject::invokeMethod(area.get(), "gamepadTrigger", Q_ARG(QString, QStringLiteral("right")), Q_ARG(qreal, 0.9));
+        QCOMPARE(zoom.count(), 6);
+        QCOMPARE(clock.count(), 0);
+        QCOMPARE(pie.calls, QStringList());
+        area->setParentItem(nullptr);
+    }
+
+    void activateHeld()
+    {
+        // Press-down notification on every row; the select stays on release.
+        MockPointerController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        QSignalSpy changed(area.get(), SIGNAL(activateHeldChanged()));
+        const auto held = [&] {
+            return area->property("activateHeld").toBool();
+        };
+        const auto pad = [&](const char *button, bool down) {
+            QMetaObject::invokeMethod(area.get(), "gamepadButton", Q_ARG(QString, QString::fromLatin1(button)), Q_ARG(bool, down));
+        };
+
+        pad("A", true);
+        QVERIFY(held());
+        QVERIFY(pie.isHeld);
+        QVERIFY(!pie.calls.contains(QStringLiteral("select")));
+        pad("DpadRight", true); // stepping while holding keeps it
+        pad("DpadRight", false);
+        QVERIFY(held());
+        pad("A", false);
+        QVERIFY(!held());
+        QVERIFY(!pie.isHeld);
+        QVERIFY(pie.calls.contains(QStringLiteral("select")));
+        QCOMPARE(changed.count(), 2);
+
+        key(area.get(), Qt::Key_Return);
+        QVERIFY(held());
+        QKeyEvent up(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier);
+        QCoreApplication::sendEvent(area.get(), &up);
+        QVERIFY(!held());
+
+        pad("B", true); // back is not activate
+        QVERIFY(!held());
+        pad("B", false);
+
+        pie.open = false;
+        pad("A", true);
+        QVERIFY(!held());
+        pad("A", false);
+
+        QQuickWindow window;
+        window.resize(200, 200);
+        pie.open = true;
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+        QVERIFY(held());
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+        QVERIFY(!held());
+        QTest::mousePress(&window, Qt::RightButton, Qt::NoModifier, QPoint(50, 50));
+        QVERIFY(!held());
+        QTest::mouseRelease(&window, Qt::RightButton, Qt::NoModifier, QPoint(50, 50));
+
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(60, 60));
+        QVERIFY(held());
+        QTest::qWait(650); // a still hold on an open pie: still down
+        QVERIFY(held());
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(60, 60));
+        QVERIFY(!held());
+        // Cancel: swapping the controller mid-press tells the old one.
+        key(area.get(), Qt::Key_Return);
+        QVERIFY(pie.isHeld);
+        MockPointerController other;
+        area->setProperty("controller", QVariant::fromValue<QObject *>(&other));
+        QVERIFY(!pie.isHeld);
+        QVERIFY(!held());
+        area->setParentItem(nullptr);
     }
 
     void touchHoldOnAnOpenPie()

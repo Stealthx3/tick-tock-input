@@ -208,6 +208,24 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
         return out;
     }
 
+    // The held activate input. Any event with no pie open ends it, as does a
+    // touch hold (its lift comes as "hold", not "release").
+    const bool down = e.event == "press" || e.event == "key";
+    const bool up = e.event == "release" || e.event == "key-release";
+    if (!pieOpen || e.event == "hold" || (up && m_activate == e.device + ":" + e.control)) {
+        m_activate.clear();
+    }
+    if (down && pieOpen) {
+        const char *upEvent = e.event == "key" ? "key-release" : "release";
+        for (const Binding &b : row->bindings) {
+            if ((b.event == e.event || b.event == upEvent) && (b.intent == "press" || b.intent == "select")
+                && controlMatches(b.control, e.control)) {
+                m_activate = e.device + ":" + e.control;
+                break;
+            }
+        }
+    }
+
     // The release of a press that summoned the pie belongs to the engine's
     // stroke (one-stroke choice, or "released in the hub: stays open").
     const std::string key = e.device + ":" + e.control;

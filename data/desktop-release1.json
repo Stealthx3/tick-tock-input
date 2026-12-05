@@ -1,6 +1,6 @@
 {
   "format": "org.ticktock.input-matrix",
-  "version": 9,
+  "version": 10,
   "device": "desktop",
   "release": 1,
   "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), desktop rows in release 1 (plan section 2); artbook rules 1.2, 1.4, 1.11, 1.12, 1.15 (and the bare Timepiece's zoom, the maintainer's decision of 1 December 2026), 2.7, 2.9, 2.10, 5.7",
@@ -10,7 +10,7 @@
       "mode": "node-chain",
       "source": "Desktop · Mouse",
       "bindings": [
-        { "event": "scroll", "control": "Ctrl", "when": "list", "intent": "ignore", "note": "Ctrl and the wheel over a list: not the list's (no zoom there)" },
+        { "event": "scroll", "control": "Ctrl", "when": "list", "intent": "zoom", "note": "Ctrl and the wheel zoom a list, as a pie (the maintainer's request: zoom the recall list)" },
         { "event": "scroll", "when": "list", "intent": "scroll-list", "unit": "rows", "note": "The wheel scrolls a list a row per notch, the usual way (the maintainer's decision of 1 December 2026: the scroll gesture each input has)" },
         { "event": "drag", "control": "left", "when": "list", "intent": "scroll-list", "unit": "pixels", "note": "Dragging scrolls a list. The list's own drag handler does it, so taps still reach its rows; this line documents it" },
         { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta at the pointer. Clicking the clock also opens home: the Timepiece handles that click itself, not the router (decided 1 December 2026)" },
@@ -31,7 +31,7 @@
       "mode": "node-chain",
       "source": "Desktop · Touchpad. A three-finger click (middle click) on a title bar opens the window pie: KWin's Operations menu and tick-tock-context-pies' title bar hook, not routed here (the maintainer's decision of 4 December 2026)",
       "bindings": [
-        { "event": "scroll", "control": "Ctrl", "when": "list", "intent": "ignore", "note": "Ctrl and the wheel over a list: not the list's (no zoom there)" },
+        { "event": "scroll", "control": "Ctrl", "when": "list", "intent": "zoom", "note": "Ctrl and the wheel zoom a list, as a pie (the maintainer's request: zoom the recall list)" },
         { "event": "scroll", "when": "list", "intent": "scroll-list", "unit": "pixels", "note": "A two-finger scroll moves a list by its pixels, the usual way (the maintainer's decision of 1 December 2026: the scroll gesture each input has)" },
         { "event": "drag", "control": "left", "when": "list", "intent": "scroll-list", "unit": "pixels", "note": "Dragging scrolls a list; the list's own drag handler (documentation)" },
         { "event": "key-tap", "control": "Meta", "intent": "summon-home", "note": "Tap Meta. Tapping the clock also opens home: the Timepiece handles that click itself, not the router (decided 1 December 2026)" },
@@ -42,6 +42,7 @@
         { "event": "release", "control": "right", "when": "open", "intent": "item-context", "note": "A two-finger tap on an open pie: the aimed item's context, as the mouse's right-click; a controller without itemContext() goes back a level, then closes (rule 1.12)" },
         { "event": "press", "control": "left", "when": "open", "intent": "press", "activates": true },
         { "event": "release", "control": "left", "when": "open", "intent": "release", "note": "Release, or tap; tap a parent node" },
+        { "event": "pinch", "when": "list", "intent": "zoom", "note": "A pinch over a list zooms it" },
         { "event": "pinch", "when": "open", "intent": "zoom", "note": "A pinch (rule 1.15)" },
         { "event": "rotate", "when": "control", "intent": "twist", "note": "Two fingers twist an open control, anywhere on the pie (rule 2.9; plate p. 38)" },
         { "event": "pinch", "when": "timepiece", "intent": "zoom", "note": "A pinch over the bare Timepiece, no pie open (the maintainer's decision of 1 December 2026: the bare Timepiece zooms with no pie open)" },
@@ -79,6 +80,9 @@
         { "event": "key", "control": "Esc", "when": "open", "intent": "back", "note": "Esc goes back a level, then closes" },
         { "event": "key", "control": "Menu", "when": "open", "intent": "item-context", "note": "The Menu key on an open pie: the aimed item's context, as a right-click (the maintainer's decision of 2 December 2026); a controller without itemContext() goes back a level, then closes (rule 1.12)" },
         { "event": "key", "control": "Shift+F10", "when": "open", "intent": "item-context", "note": "Shift+F10 on an open pie, as the Menu key" },
+        { "event": "key", "control": "Ctrl++", "when": "list", "intent": "zoom", "delta": 1, "note": "Ctrl with plus zooms the focused list" },
+        { "event": "key", "control": "Ctrl+=", "when": "list", "intent": "zoom", "delta": 1, "note": "Ctrl with plus, unshifted (interpretation)" },
+        { "event": "key", "control": "Ctrl+-", "when": "list", "intent": "zoom", "delta": -1, "note": "Ctrl with minus zooms the focused list out" },
         { "event": "key", "control": "Ctrl++", "when": "open", "intent": "zoom", "delta": 1, "note": "Ctrl with plus (rule 1.15)" },
         { "event": "key", "control": "Ctrl+=", "when": "open", "intent": "zoom", "delta": 1, "note": "Ctrl with plus, unshifted (interpretation)" },
         { "event": "key", "control": "Ctrl+-", "when": "open", "intent": "zoom", "delta": -1, "note": "Ctrl with minus (rule 1.15)" },
@@ -120,6 +124,7 @@
         { "event": "press", "when": "open", "intent": "press", "activates": true },
         { "event": "move", "when": "open", "intent": "aim", "activates": true, "note": "Drag toward a slice" },
         { "event": "release", "when": "open", "intent": "release", "note": "Lift; tap a parent node; a tap on the hub goes home" },
+        { "event": "pinch", "when": "list", "intent": "zoom", "note": "A two-finger pinch over a list zooms it; the host reports it with PieInputArea.touchPinch" },
         { "event": "pinch", "when": "open", "intent": "zoom", "note": "A pinch (rule 1.15)" },
         { "event": "pinch", "when": "timepiece", "intent": "zoom", "note": "A two-finger pinch on the bare Timepiece, no pie open (the maintainer's decision of 1 December 2026)" },
         { "event": "rotate", "when": "control", "intent": "twist", "note": "Two fingers twist an open control, anywhere on the pie (rule 2.9; plate p. 38)" }
