@@ -250,6 +250,21 @@ private Q_SLOTS:
         }
     }
 
+    // "Goes home" (plan 7.6): every row has Meta's tap, with a pie open or not.
+    // Without a keyboard, home is the Timepiece's click or tap and a context
+    // pie's hub, which tick-tock-timepiece and tick-tock-pie-engine test.
+    void everyRowGoesHomeWithMeta()
+    {
+        for (const MatrixRow &row : desktop().rows) {
+            for (bool open : {false, true}) {
+                InputRouter router(desktop(), row.input);
+                const auto out = router.handle(ev(row.input.c_str(), "key-tap", "Meta"), open);
+                QVERIFY2(!out.empty(), row.input.c_str());
+                QCOMPARE(kinds({out.back()}), QStringLiteral("SummonHome"));
+            }
+        }
+    }
+
     // README "Done when": a change to the matrix is an edit to data, not code.
     void controlsTurn()
     {

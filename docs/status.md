@@ -122,6 +122,10 @@ Branch `zoom-input-settings`, check 6.4 "zoom inputs". Installed kcfg `ticktock-
 
 `PieInputArea` sets `PieController.input` (tick-tock-pie-engine#55) when the active input changes and when a controller is set: `mouse`, `touchpad`, `keyboard`, `pen`, `controller`, and `touch` for the touch screen.
 
+## Exit check pre-run (plan 7.6, in review)
+
+`docs/exit-check.md`: one row per check. New test `everyRowGoesHomeWithMeta`.
+
 ## Next
 
 - Formats 3 to 8 are merged (the last: scrolling a list for recall, the pie navigation rule), with the Alt tap's KWin script and its end-to-end test. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; notifications' recall uses format 7.
