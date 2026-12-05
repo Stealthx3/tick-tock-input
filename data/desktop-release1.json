@@ -1,6 +1,6 @@
 {
   "format": "org.ticktock.input-matrix",
-  "version": 9,
+  "version": 10,
   "device": "desktop",
   "release": 1,
   "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), desktop rows in release 1 (plan section 2); artbook rules 1.2, 1.4, 1.11, 1.12, 1.15 (and the bare Timepiece's zoom, the maintainer's decision of 1 December 2026), 2.7, 2.9, 2.10, 5.7",

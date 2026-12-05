@@ -1,6 +1,6 @@
 {
   "format": "org.ticktock.input-matrix",
-  "version": 9,
+  "version": 10,
   "device": "desktop",
   "release": 2,
   "draft": "RELEASE 2 DRAFT: no release 1 host loads this file. Tests and tick-tock-controls load it explicitly (PieInputArea.extraMatrixPaths) to try controls with a gamepad. Release 1 leaves room for these rows without building them (plan sections 4 and 9).",

@@ -122,7 +122,7 @@ struct Matrix {
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";
-inline constexpr int MatrixFormatVersion = 9;
+inline constexpr int MatrixFormatVersion = 10;
 
 struct MatrixReadResult {
     std::optional<Matrix> matrix;
