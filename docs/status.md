@@ -126,6 +126,10 @@ Branch `zoom-input-settings`, check 6.4 "zoom inputs". Installed kcfg `ticktock-
 
 `docs/exit-check.md`: one row per check. New test `everyRowGoesHomeWithMeta`.
 
+## Three-finger click (in review)
+
+The maintainer chose a three-finger click (middle click) on a title bar for the window pie, in place of a press: KWin scripts and effects have no hold gesture, and a new compiled hook is not allowed. The session sets the title bar's middle click (tick-tock-shell#49). The design matrix still says "press" (tick-tock-shell owns it). Open point 9 and M3's list: the three-finger press is no longer pending.
+
 ## Next
 
 - Formats 3 to 8 are merged (the last: scrolling a list for recall, the pie navigation rule), with the Alt tap's KWin script and its end-to-end test. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; notifications' recall uses format 7.

@@ -29,7 +29,7 @@
     {
       "input": "touchpad",
       "mode": "node-chain",
-      "source": "Desktop · Touchpad",
+      "source": "Desktop · Touchpad. A three-finger click (middle click) on a title bar opens the window pie: KWin's Operations menu and tick-tock-context-pies' title bar hook, not routed here (the maintainer's decision of 4 December 2026)",
       "bindings": [
         { "event": "scroll", "control": "Ctrl", "when": "list", "intent": "ignore", "note": "Ctrl and the wheel over a list: not the list's (no zoom there)" },
         { "event": "scroll", "when": "list", "intent": "scroll-list", "unit": "pixels", "note": "A two-finger scroll moves a list by its pixels, the usual way (the maintainer's decision of 1 December 2026: the scroll gesture each input has)" },
