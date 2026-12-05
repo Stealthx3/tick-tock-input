@@ -57,6 +57,10 @@ class PieInputArea : public QQuickItem
     /// the bottom edge): listScrollRequested's sign flips, except for "ends".
     Q_PROPERTY(bool listOlderUp READ listOlderUp WRITE setListOlderUp NOTIFY listOlderUpChanged)
     Q_PROPERTY(QString activeInput READ activeInput NOTIFY activeInputChanged)
+    /// The activate input is down on an open pie (InputRouter::activateHeld),
+    /// for pressed-state drawing such as a hub's highlight. Also set on the
+    /// controller, if it has an `activateHeld` property.
+    Q_PROPERTY(bool activateHeld READ activateHeld NOTIFY activateHeldChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY matrixChanged)
 
 public:
@@ -77,6 +81,7 @@ public:
     void setOnTimepiece(bool on);
     QString activeInput() const;
     QString lastError() const;
+    bool activateHeld() const;
 
     /// The host reports a modifier tapped alone, which KWin delivers through
     /// its modifier-only shortcuts (Meta), with the pointer position.
@@ -106,6 +111,7 @@ Q_SIGNALS:
     void controllerChanged();
     void matrixChanged();
     void activeInputChanged();
+    void activateHeldChanged();
     void onTimepieceChanged();
     void overListChanged();
     void listOlderUpChanged();
@@ -156,6 +162,9 @@ private:
     bool controllerHas(const char *signature) const;
     /// Sets the controller's `input` to the active input, for its hints.
     void tellInput() const;
+    /// Publishes the router's activateHeld when it changed.
+    void updateActivateHeld();
+    void dropActivate();
     /// Returns how many intents the event gave.
     std::size_t route(const ticktock::input::RawEvent &raw);
     void apply(const ticktock::input::Intent &intent);
@@ -173,6 +182,7 @@ private:
     void applySettings();
     KConfigWatcher::Ptr m_watcher;
     bool m_onTimepiece = false;
+    bool m_activateHeld = false;
     bool m_overList = false;
     bool m_listOlderUp = false;
     QString m_lastError;

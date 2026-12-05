@@ -30,9 +30,11 @@ class MockController : public QObject
     Q_PROPERTY(bool controlActive MEMBER controlActive)
     Q_PROPERTY(int mode MEMBER mode)
     Q_PROPERTY(QString input MEMBER input)
+    Q_PROPERTY(bool activateHeld MEMBER isHeld)
 
 public:
     bool open = true;
+    bool isHeld = false;
     bool controlActive = true;
     int mode = 0;
     QString input = QStringLiteral("mouse");
@@ -311,6 +313,74 @@ private Q_SLOTS:
         QCOMPARE(area->acceptedMouseButtons(), Qt::AllButtons);
         key(area.get(), Qt::Key_Down);
         QCOMPARE(scroll.count(), 4);
+    }
+
+    void activateHeld()
+    {
+        // Press-down notification on every row; the select stays on release.
+        MockPointerController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        QSignalSpy changed(area.get(), SIGNAL(activateHeldChanged()));
+        const auto held = [&] {
+            return area->property("activateHeld").toBool();
+        };
+        const auto pad = [&](const char *button, bool down) {
+            QMetaObject::invokeMethod(area.get(), "gamepadButton", Q_ARG(QString, QString::fromLatin1(button)), Q_ARG(bool, down));
+        };
+
+        pad("A", true);
+        QVERIFY(held());
+        QVERIFY(pie.isHeld);
+        QVERIFY(!pie.calls.contains(QStringLiteral("select")));
+        pad("DpadRight", true); // stepping while holding keeps it
+        pad("DpadRight", false);
+        QVERIFY(held());
+        pad("A", false);
+        QVERIFY(!held());
+        QVERIFY(!pie.isHeld);
+        QVERIFY(pie.calls.contains(QStringLiteral("select")));
+        QCOMPARE(changed.count(), 2);
+
+        key(area.get(), Qt::Key_Return);
+        QVERIFY(held());
+        QKeyEvent up(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier);
+        QCoreApplication::sendEvent(area.get(), &up);
+        QVERIFY(!held());
+
+        pad("B", true); // back is not activate
+        QVERIFY(!held());
+        pad("B", false);
+
+        pie.open = false;
+        pad("A", true);
+        QVERIFY(!held());
+        pad("A", false);
+
+        QQuickWindow window;
+        window.resize(200, 200);
+        pie.open = true;
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+        QVERIFY(held());
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+        QVERIFY(!held());
+        QTest::mousePress(&window, Qt::RightButton, Qt::NoModifier, QPoint(50, 50));
+        QVERIFY(!held());
+        QTest::mouseRelease(&window, Qt::RightButton, Qt::NoModifier, QPoint(50, 50));
+
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(60, 60));
+        QVERIFY(held());
+        QTest::qWait(650); // a still hold on an open pie: still down
+        QVERIFY(held());
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(60, 60));
+        QVERIFY(!held());
+        area->setParentItem(nullptr);
     }
 
     void touchHoldOnAnOpenPie()

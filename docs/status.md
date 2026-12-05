@@ -159,6 +159,7 @@ The maintainer chose a three-finger click (middle click) on a title bar for the 
 
 ## Interface needs
 
+- For tick-tock-controls: `activateHeld` (a `bool` property on `PieInputArea`, also set on a controller that declares a writable `activateHeld` property) is true while the activate input is down on an open pie, a gamepad's A included, for the hub highlight.
 - The matrix data is a shared interface (format version 9). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
 - From tick-tock-controls: `ControlHost.aim(angle, tilt)`, `pull(amount)` and `step2(delta)`, called by name; and (format 4) a `pullAimed` property, true while the open pie's aimed slice is an enabled pull slice, so the trigger can pull it.
 - For hosts that open a pie outside a `PieInputArea` (the Table's widget pie): `ModuleInfo.modeFor(input)` for the `mode` to pass, and `ModuleInfo.holdTiming(input)`.

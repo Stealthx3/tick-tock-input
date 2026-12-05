@@ -66,6 +66,7 @@ void PieInputArea::setController(QObject *controller)
     if (controller != m_controller) {
         m_controller = controller;
         tellInput();
+        dropActivate(); // a press on the old controller is not the new one's
         Q_EMIT controllerChanged();
     }
 }
@@ -254,6 +255,33 @@ void PieInputArea::tellInput() const
     m_controller->setProperty("input", input == QLatin1String("touch-screen") ? QStringLiteral("touch") : input);
 }
 
+bool PieInputArea::activateHeld() const
+{
+    return m_activateHeld;
+}
+
+void PieInputArea::updateActivateHeld()
+{
+    const bool held = m_router && m_router->activateHeld();
+    if (held == m_activateHeld) {
+        return;
+    }
+    m_activateHeld = held;
+    // Only a controller that declares it: no dynamic properties.
+    if (m_controller && m_controller->metaObject()->indexOfProperty("activateHeld") >= 0) {
+        m_controller->setProperty("activateHeld", held);
+    }
+    Q_EMIT activateHeldChanged();
+}
+
+void PieInputArea::dropActivate()
+{
+    if (m_router) {
+        m_router->dropActivate();
+    }
+    updateActivateHeld();
+}
+
 std::size_t PieInputArea::route(const RawEvent &raw)
 {
     if (!m_router) {
@@ -269,6 +297,7 @@ std::size_t PieInputArea::route(const RawEvent &raw)
         tellInput();
         Q_EMIT activeInputChanged();
     }
+    updateActivateHeld(); // before the intents: it is false by the time of a select
     for (const Intent &i : intents) {
         apply(i);
     }
@@ -564,6 +593,7 @@ void PieInputArea::touchEvent(QTouchEvent *e)
             m_multiTouch = true;
             m_holdTimer.stop();
             m_touchPinch = 0;
+            dropActivate();
             if (controlActive()) {
                 // A control's own drag ends here; a pie's stroke is dropped
                 // instead, since releasing it would choose a slice.
@@ -744,6 +774,9 @@ void PieInputArea::itemChange(ItemChange change, const ItemChangeData &value)
 {
     if (change == ItemVisibleHasChanged && value.boolValue) {
         m_pointerSeen = false; // learn the pointer again each time the pie surface appears
+    }
+    if (change == ItemVisibleHasChanged && !value.boolValue) {
+        dropActivate();
     }
     QQuickItem::itemChange(change, value);
 }
