@@ -421,7 +421,7 @@ private Q_SLOTS:
         QCOMPARE(one(fingers, list), QStringLiteral("pixels 30"));
         QCOMPARE(one(ev("keyboard", "key", "Home"), list), QStringLiteral("ends -1"));
         // Ctrl and the wheel, keys with no list binding, and a pie open: none.
-        QVERIFY(r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 1), list).empty());
+        QCOMPARE(kinds(r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 1), list)), QStringLiteral("Zoom")); // zooms the list
         QVERIFY(r.handle(ev("keyboard", "key", "Esc"), list).empty());
         PieState open = list;
         open.open = true;
