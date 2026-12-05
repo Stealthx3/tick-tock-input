@@ -30,7 +30,6 @@ class MockController : public QObject
     Q_PROPERTY(bool controlActive MEMBER controlActive)
     Q_PROPERTY(int mode MEMBER mode)
     Q_PROPERTY(QString input MEMBER input)
-    Q_PROPERTY(bool activateHeld MEMBER isHeld)
 
 public:
     bool open = true;
@@ -39,6 +38,11 @@ public:
     int mode = 0;
     QString input = QStringLiteral("mouse");
     QStringList calls;
+
+    Q_INVOKABLE void activationHeld(bool held)
+    {
+        isHeld = held; // not in `calls`: other tests list those exactly
+    }
 
     Q_INVOKABLE void pointerMoved(qreal x, qreal y)
     {
@@ -379,6 +383,13 @@ private Q_SLOTS:
         QTest::qWait(650); // a still hold on an open pie: still down
         QVERIFY(held());
         QTest::touchEvent(&window, screen.get()).release(0, QPoint(60, 60));
+        QVERIFY(!held());
+        // Cancel: swapping the controller mid-press tells the old one.
+        key(area.get(), Qt::Key_Return);
+        QVERIFY(pie.isHeld);
+        MockPointerController other;
+        area->setProperty("controller", QVariant::fromValue<QObject *>(&other));
+        QVERIFY(!pie.isHeld);
         QVERIFY(!held());
         area->setParentItem(nullptr);
     }

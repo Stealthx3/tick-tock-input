@@ -64,9 +64,9 @@ QObject *PieInputArea::controller() const
 void PieInputArea::setController(QObject *controller)
 {
     if (controller != m_controller) {
+        dropActivate(); // tells the old controller; the press is not the new one's
         m_controller = controller;
         tellInput();
-        dropActivate(); // a press on the old controller is not the new one's
         Q_EMIT controllerChanged();
     }
 }
@@ -267,9 +267,8 @@ void PieInputArea::updateActivateHeld()
         return;
     }
     m_activateHeld = held;
-    // Only a controller that declares it: no dynamic properties.
-    if (m_controller && m_controller->metaObject()->indexOfProperty("activateHeld") >= 0) {
-        m_controller->setProperty("activateHeld", held);
+    if (controllerHas("activationHeld(bool)")) {
+        QMetaObject::invokeMethod(m_controller, "activationHeld", Q_ARG(bool, held));
     }
     Q_EMIT activateHeldChanged();
 }

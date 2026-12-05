@@ -58,8 +58,8 @@ class PieInputArea : public QQuickItem
     Q_PROPERTY(bool listOlderUp READ listOlderUp WRITE setListOlderUp NOTIFY listOlderUpChanged)
     Q_PROPERTY(QString activeInput READ activeInput NOTIFY activeInputChanged)
     /// The activate input is down on an open pie (InputRouter::activateHeld),
-    /// for pressed-state drawing such as a hub's highlight. Also set on the
-    /// controller, if it has an `activateHeld` property.
+    /// for pressed-state drawing such as a hub's highlight. A controller with
+    /// activationHeld(bool) is called on each change.
     Q_PROPERTY(bool activateHeld READ activateHeld NOTIFY activateHeldChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY matrixChanged)
 
