@@ -42,7 +42,7 @@ Tests: `router` = `core.router`, `area` = `renderer.pieinputarea`.
 
 | Check | Result |
 | --- | --- |
-| Three-finger press on a title bar (window pie) | not provable yet: no data row or code here binds it; libinput's hold gesture reaches only the surface under the pointer |
+| Three-finger click (middle click) on a title bar (window pie) | pass for a middle click: on the Dell, nested KWin with the hook, context-pies' `titlebar` e2e with a middle click opens the window pie when kwinrc has the Operations menu there, and not without (a one-off run). The session sets it (tick-tock-shell#49). Three fingers on a real touchpad: step 13 |
 | KWin's own touchpad gestures | hand check: checklist 13. Nothing is reassigned. |
 
 ## Hand checks for the test sheet
@@ -69,7 +69,7 @@ In the Tick-Tock session. "Pie" is any pie (home on Meta, a context pie on a two
 10. Four-finger pinch out, anywhere → the widget overlay opens; again → it closes (needs `tick-tock-overlay-gesture` enabled in the session).
 11. Recall (notification list) open: two-finger scroll → the list moves smoothly by pixels, the same direction as the wheel; Up/Down keys move a row; Home/End go to newest/oldest; Esc closes recall.
 12. Check whether Tick-Tock treats the pad as "touchpad" or "mouse" (open point 6): run a Tick-Tock app with `QT_LOGGING_RULES="org.ticktock.input.debug=true"` and look for `touchpad` or `mouse` on the routed-event lines. Either is fine today (both rows behave the same); note which.
-13. Three-finger press, and whether KWin's own touchpad gestures (three- and four-finger swipes) still do what they did → note what each does (README "Check first"; nothing is reassigned yet).
+13. Three-finger click (and three-finger tap, if tapping is on) on a window's title bar → the window pie opens. A mouse middle click on a title bar does the same. Three- and four-finger swipes still do what KWin did.
 
 ### Keyboard (with the touchpad session)
 
