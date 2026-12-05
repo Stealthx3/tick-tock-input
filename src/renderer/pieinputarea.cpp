@@ -323,8 +323,12 @@ void PieInputArea::apply(const Intent &i)
         return;
     }
     if (i.kind == IntentKind::Zoom && !pieOpen()) {
-        // Only `when: timepiece` zooms with no pie open: the clock's own zoom.
-        Q_EMIT timepieceZoomRequested(i.delta);
+        // With no pie open only `when: list` and `when: timepiece` zoom.
+        if (m_overList) {
+            Q_EMIT listZoomRequested(i.delta);
+        } else {
+            Q_EMIT timepieceZoomRequested(i.delta);
+        }
         return;
     }
     QObject *c = m_controller;
@@ -513,6 +517,17 @@ void PieInputArea::gamepadTrigger(const QString &trigger, qreal amount)
 void PieInputArea::gesture(const QString &name)
 {
     route({"touchpad", "gesture", name.toStdString(), 0, 0, 0});
+}
+
+void PieInputArea::touchPinch(qreal change)
+{
+    // PLACEHOLDER, as for the other pinches: 12% of pinch is one notch.
+    m_hostPinch += change;
+    while (std::abs(m_hostPinch) >= 0.12) {
+        const qreal step = m_hostPinch > 0 ? 1 : -1;
+        m_hostPinch -= step * 0.12;
+        route({"touch-screen", "pinch", "", 0, 0, step});
+    }
 }
 
 void PieInputArea::mousePressEvent(QMouseEvent *e)

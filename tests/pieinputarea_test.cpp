@@ -17,6 +17,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QNativeGestureEvent>
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
@@ -297,7 +298,7 @@ private Q_SLOTS:
         QVERIFY(wheel.isAccepted());
         QWheelEvent ctrl(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
         QCoreApplication::sendEvent(area.get(), &ctrl);
-        QVERIFY(!ctrl.isAccepted());
+        QVERIFY(ctrl.isAccepted()); // Ctrl and the wheel zoom the list
 
         area->setProperty("listOlderUp", true);
         key(area.get(), Qt::Key_PageUp);
@@ -317,6 +318,52 @@ private Q_SLOTS:
         QCOMPARE(area->acceptedMouseButtons(), Qt::AllButtons);
         key(area.get(), Qt::Key_Down);
         QCOMPARE(scroll.count(), 4);
+    }
+
+    void listZoom()
+    {
+        MockController pie;
+        pie.open = false;
+        QQuickWindow window;
+        window.resize(200, 200);
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        area->setProperty("overList", true);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QSignalSpy zoom(area.get(), SIGNAL(listZoomRequested(int)));
+        QSignalSpy clock(area.get(), SIGNAL(timepieceZoomRequested(int)));
+        const auto last = [&] {
+            return zoom.isEmpty() ? 0 : zoom.last().at(0).toInt();
+        };
+
+        ctrlWheel(area.get(), 1);
+        QCOMPARE(zoom.count(), 1);
+        QCOMPARE(last(), 1);
+        key(area.get(), Qt::Key_Minus, Qt::ControlModifier);
+        QCOMPARE(last(), -1);
+        key(area.get(), Qt::Key_Equal, Qt::ControlModifier);
+        QCOMPARE(zoom.count(), 3);
+
+        // The touchpad's pinch reaches the area through the window.
+        std::unique_ptr<QPointingDevice> pad(QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad));
+        QNativeGestureEvent pinch(Qt::ZoomNativeGesture, pad.get(), 2, QPointF(50, 50), QPointF(50, 50), QPointF(50, 50), 0.13, QPointF());
+        QCoreApplication::sendEvent(&window, &pinch);
+        QCOMPARE(zoom.count(), 4);
+        QCOMPARE(last(), 1);
+
+        QMetaObject::invokeMethod(area.get(), "touchPinch", Q_ARG(qreal, -0.07));
+        QCOMPARE(zoom.count(), 4);
+        QMetaObject::invokeMethod(area.get(), "touchPinch", Q_ARG(qreal, -0.07));
+        QCOMPARE(last(), -1);
+
+        QMetaObject::invokeMethod(area.get(), "gamepadTrigger", Q_ARG(QString, QStringLiteral("right")), Q_ARG(qreal, 0.9));
+        QCOMPARE(zoom.count(), 6);
+        QCOMPARE(clock.count(), 0);
+        QCOMPARE(pie.calls, QStringList());
+        area->setParentItem(nullptr);
     }
 
     void activateHeld()

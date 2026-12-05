@@ -98,6 +98,10 @@ public:
     Q_INVOKABLE void gamepadTrigger(const QString &trigger, qreal amount);
     /// A touchpad gesture the compositor recognised, such as "pinch-out-4".
     Q_INVOKABLE void gesture(const QString &name);
+    /// A two-finger touch pinch the host saw, as the change in scale (0.1:
+    /// 10% larger). For an area over a list, which takes no touches: a
+    /// PinchHandler on the list calls it.
+    Q_INVOKABLE void touchPinch(qreal change);
     /// The matrix row's press and hold timing (format 4): {ms, tolerance,
     /// isGuess, note}, or an empty map when the row has none. Hosts read it
     /// instead of hard-coding a hold time.
@@ -136,6 +140,8 @@ Q_SIGNALS:
     /// Zoom on the bare Timepiece, no pie open (format 5): grow (+) or shrink
     /// (-) the clock by `delta` notches (rule 1.15).
     void timepieceZoomRequested(int delta);
+    /// Zoom on a list, no pie open: grow (+) or shrink (-) it by `delta` notches.
+    void listZoomRequested(int delta);
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;
@@ -192,6 +198,7 @@ private:
     QBasicTimer m_holdTimer; ///< Press and hold on a touch screen.
     bool m_holdArmed = false; ///< A touch held still on an open pie: lifted there, it cancels.
     QPointF m_touchStart;
+    qreal m_hostPinch = 0; ///< As m_pinch, for touchPinch().
     qreal m_pinch = 0; ///< Pinch steps not yet turned into a zoom notch.
     // Two fingers on a touch screen: a twist and a pinch.
     bool m_multiTouch = false; ///< Two fingers came down: the single-finger stroke is over.

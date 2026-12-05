@@ -30,6 +30,8 @@
         { "event": "hold", "control": "Menu", "when": "open", "intent": "item-context", "note": "Release 2 draft: Menu held 2 s on an open pie: the aimed item's context, as a right-click (the maintainer's decision of 2 December 2026). B is always back" },
         { "event": "stick", "when": "open", "intent": "ignore", "note": "PLACEHOLDER: the stick's angle on a pie (matrix) needs an angle aim in the pie engine; release 2" },
         { "event": "trigger", "control": "right", "when": "pull-slice", "intent": "pull", "activates": true, "note": "INTERPRETATION (for the artbook): with a pull slice aimed on an open pie, the right trigger pulls it past the rim instead of zooming (asked by tick-tock-controls, its open point 22; motion studies' gamepad row)" },
+        { "event": "trigger", "control": "right", "when": "list", "intent": "zoom", "delta": 1, "note": "Release 2 draft: the right trigger zooms a list in, a notch per press" },
+        { "event": "trigger", "control": "left", "when": "list", "intent": "zoom", "delta": -1, "note": "Release 2 draft: the left trigger zooms a list out" },
         { "event": "trigger", "control": "right", "when": "open", "intent": "zoom", "delta": 1, "activates": true, "note": "The right trigger grows the pie, a notch per press (rule 1.15). PLACEHOLDER: pressed past half its travel" },
         { "event": "trigger", "control": "left", "when": "open", "intent": "zoom", "delta": -1, "activates": true, "note": "The left trigger shrinks the pie, a notch per press (rule 1.15)" }
       ]
