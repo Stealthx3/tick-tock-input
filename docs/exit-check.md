@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 # Exit check pre-run (release plan 7.6)
 
-"Done when" (plan 5.2): every row in scope summons, aims, selects, goes back and goes home with no other device; and a change to the matrix is an edit to data, not code. Run on 2026-12-04, on the Dell with `scripts/dell-test.sh input` (nested KWin and offscreen): 7/7 tests on main (fe9b7d1).
+"Done when" (plan 5.2): every row in scope summons, aims, selects, goes back and goes home with no other device; and a change to the matrix is an edit to data, not code. Run on 2026-12-04, and re-run on 2026-12-06 (phase 7.6), on the Dell with `scripts/dell-test.sh input` (nested KWin and offscreen): 7/7 tests on main (4990bf0, matrix format 10). No row failed; nothing needed fixing.
 
 Tests: `router` = `core.router`, `area` = `renderer.pieinputarea`.
 
@@ -44,6 +44,14 @@ Tests: `router` = `core.router`, `area` = `renderer.pieinputarea`.
 | --- | --- |
 | Three-finger click (middle click) on a title bar (window pie) | pass for a middle click: on the Dell, nested KWin with the hook, context-pies' `titlebar` e2e with a middle click opens the window pie when kwinrc has the Operations menu there, and not without (a one-off run). The session sets it (tick-tock-shell#49). Three fingers on a real touchpad: step 13 |
 | KWin's own touchpad gestures | hand check: checklist 13. Nothing is reassigned. |
+
+## Since 4 December
+
+| Check | Result |
+| --- | --- |
+| The held activate input reaches the controller (`activationHeld(bool)`, `PieInputArea.activateHeld`) on every row | pass: area `activateHeld` (mouse, Enter, a gamepad's A, touch hold; a held summon is not counted) |
+| Zoom a list: Ctrl+wheel, a pinch, Ctrl with plus or minus, the draft triggers; plain scroll and the pen never zoom | pass: router `listScroll`, area `listZoom`. Touch pinch needs the host's `touchPinch` call: hand check 28 |
+| Keyboard alone reaches every pie | pass: see `docs/accessibility.md` |
 
 ## Hand checks for the test sheet
 
@@ -93,5 +101,13 @@ In the Tick-Tock session. "Pie" is any pie (home on Meta, a context pie on a two
 25. On an open pie: press and hold still, then lift without moving → back one level (the hold cancels only at the lift). Press, hold, then drag to a slice and lift → chosen, not cancelled.
 26. Two fingers on an open pie: pinch → zoom; twist on an open control → turns it. The one-finger stroke they interrupt chooses nothing.
 27. Recall open: one-finger drag scrolls the list; a tap on a row still reaches that row.
+
+### Added on 6 December
+
+28. Recall open: Ctrl and the wheel, a touchpad pinch, Ctrl with plus or minus each zoom the list; a plain wheel, a two-finger scroll and a one-finger drag still only scroll. Touch screen: a two-finger pinch on the list zooms it (needs notifications' `PinchHandler` calling `touchPinch`). Pen: nothing zooms.
+29. Pen: with a pie open, hover aims, a barrel press gives the aimed item's context (an app slice opens its app-icon pie), then back.
+30. Touch screen: hold on an open pie's slice and lift without moving gives that item's context; hold, drag and lift chooses.
+31. Held activate (pressed look): press and hold the mouse button, a finger, the pen tip, or Enter on the reel's hub: it lights while held and chooses on the release. (A gamepad's A is release 2: not on this sheet.)
+32. Pinch, any row with a pie open: note again how much pinch one notch takes (open point 5).
 
 Controller, dwell and switch access, and haptics are release 2: not checked.
