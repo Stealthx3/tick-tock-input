@@ -67,7 +67,20 @@ void PieInputArea::setController(QObject *controller)
 {
     if (controller != m_controller) {
         dropActivate(); // tells the old controller; the press is not the new one's
+        disconnect(m_openWatch);
         m_controller = controller;
+        m_controllerOpen = pieOpen();
+        if (controller) {
+            // Any controller with a notifying `open` (PieController, ControlHost,
+            // a QML wrapper's property): a pie that closes some other way (a
+            // Meta tap, the app) must not keep a press, a hold or two fingers.
+            const QMetaObject *mo = controller->metaObject();
+            const int open = mo->indexOfProperty("open");
+            if (open >= 0 && mo->property(open).hasNotifySignal()) {
+                m_openWatch = connect(controller, mo->property(open).notifySignal(), this,
+                                      metaObject()->method(metaObject()->indexOfSlot("controllerOpenChanged()")));
+            }
+        }
         tellInput();
         Q_EMIT controllerChanged();
     }
@@ -281,6 +294,65 @@ void PieInputArea::dropActivate()
         m_router->dropActivate();
     }
     updateActivateHeld();
+}
+
+void PieInputArea::cancelStrokes(const QStringList &inputs)
+{
+    const bool all = inputs.isEmpty();
+    if (all || inputs.contains(QLatin1String("touch-screen"))) {
+        m_holdTimer.stop();
+        m_holdArmed = false;
+        m_multiTouch = false;
+        m_touchesDown = 0;
+        m_touchPinch = 0;
+    }
+    if (all) {
+        m_pinch = 0;
+        m_hostPinch = 0;
+    }
+    if (all || inputs.contains(QLatin1String("pen"))) {
+        m_penDown = false; // the pen's moves and lift are no longer this area's
+    }
+    if (m_router) {
+        if (all) {
+            m_router->cancelStroke();
+        }
+        for (const QString &input : inputs) {
+            m_router->cancelStroke(input.toStdString());
+        }
+    }
+    updateActivateHeld();
+}
+
+void PieInputArea::controllerOpenChanged()
+{
+    const bool open = pieOpen();
+    if (open == m_controllerOpen) {
+        return;
+    }
+    m_controllerOpen = open;
+    if (!open) {
+        // Closed: a key or button still down never chooses on the next pie
+        // (the pie navigation rule), and a touch held here summons nothing.
+        cancelStrokes();
+    }
+}
+
+void PieInputArea::mouseUngrabEvent()
+{
+    // Another item took the pointer, or the press ended (then nothing is left
+    // to forget): its release will not come here.
+    cancelStrokes({QStringLiteral("mouse"), QStringLiteral("touchpad"), QStringLiteral("pen")});
+}
+
+void PieInputArea::touchUngrabEvent()
+{
+    // Qt Quick ungrabs each finger as it lifts, which the touch events here
+    // already ended; only a grab taken away while fingers are down ends the
+    // stroke without a TouchEnd.
+    if (m_touchesDown > 0 && !m_touchLifted) {
+        cancelStrokes({QStringLiteral("touch-screen")});
+    }
 }
 
 std::size_t PieInputArea::route(const RawEvent &raw)
@@ -675,6 +747,19 @@ void PieInputArea::touchEvent(QTouchEvent *e)
     if (e->points().isEmpty()) {
         return;
     }
+    m_touchesDown = 0;
+    m_touchLifted = false;
+    for (const QEventPoint &tp : e->points()) {
+        if (tp.state() == QEventPoint::Released) {
+            m_touchLifted = true;
+        } else {
+            ++m_touchesDown;
+        }
+    }
+    if (e->type() == QEvent::TouchBegin) {
+        // A new touch: whatever an earlier one left (a lost TouchEnd) is over.
+        m_multiTouch = false;
+    }
     const QPointF p = e->points().first().position();
     // Qt 6.12 also reports a hover from the mouse's pointer where the finger is:
     // noted here, it is a still pointer and does not make the mouse active.
@@ -918,8 +1003,10 @@ void PieInputArea::itemChange(ItemChange change, const ItemChangeData &value)
     if (change == ItemVisibleHasChanged && value.boolValue) {
         m_pointerSeen = false; // learn the pointer again each time the pie surface appears
     }
-    if (change == ItemVisibleHasChanged && !value.boolValue) {
-        dropActivate();
+    if ((change == ItemVisibleHasChanged || change == ItemEnabledHasChanged) && !value.boolValue) {
+        // Hidden or disabled mid-stroke: Qt Quick ungrabs, and no release or
+        // TouchEnd comes. A running hold must not summon from a hidden area.
+        cancelStrokes();
     }
     QQuickItem::itemChange(change, value);
 }
