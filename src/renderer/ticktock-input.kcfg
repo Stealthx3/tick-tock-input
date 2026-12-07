@@ -5,8 +5,8 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 The input layer's settings (decided 2026-12-01: KConfigXT in every
 repository, each writing its own group of ~/.config/ticktockrc). Which inputs
-zoom a pie, or the bare Timepiece (artbook rule 1.15; check 6.4). The input
-layer only reads these.
+zoom a pie, the bare Timepiece and a list such as recall (artbook rule 1.15;
+check 6.4). The input layer only reads these.
 -->
 <kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

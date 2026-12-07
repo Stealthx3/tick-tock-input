@@ -177,6 +177,8 @@ private:
     void apply(const ticktock::input::Intent &intent);
     QString deviceOf(const QPointerEvent *event) const;
     QString buttonOf(const QString &device, Qt::MouseButton button) const;
+    /// The key as the matrix's keyboard row names it ("Ctrl++", "Enter").
+    static QString keyControl(const QKeyEvent *event);
     void notePointer(QPointF p);
     /// Whether a pointer report at `p` is motion: false when the pointer is
     /// where it last was (Qt Quick re-sends hover events at a still pointer

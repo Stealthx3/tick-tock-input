@@ -616,6 +616,31 @@ private Q_SLOTS:
         QCOMPARE(bare.calls, QStringList({QStringLiteral("step 1")}));
         QVERIFY(bare.dynamicPropertyNames().isEmpty());
         QVERIFY(host.dynamicPropertyNames().isEmpty());
+    void keypadAndShiftedKeys()
+    {
+        // IN-4: the keypad's keys and a plus typed with Shift match the
+        // keyboard row as the main block's do; they never quick-select.
+        MockController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        key(area.get(), Qt::Key_Enter, Qt::KeypadModifier);
+        QKeyEvent enterUp(QEvent::KeyRelease, Qt::Key_Enter, Qt::KeypadModifier);
+        QCoreApplication::sendEvent(area.get(), &enterUp);
+        key(area.get(), Qt::Key_Up, Qt::KeypadModifier); // NumLock off
+        key(area.get(), Qt::Key_Plus, Qt::ControlModifier | Qt::ShiftModifier); // Ctrl with Shift+= on a US layout
+        key(area.get(), Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier);
+        key(area.get(), Qt::Key_Minus, Qt::ControlModifier | Qt::KeypadModifier);
+        QCOMPARE(pie.calls,
+                 QStringList({QStringLiteral("select"), QStringLiteral("step -1"), QStringLiteral("zoomBy 1"), QStringLiteral("zoomBy 1"), QStringLiteral("zoomBy -1")}));
+
+        // Shift stays where it is part of the combination.
+        MockItemContextController host;
+        host.controlActive = false;
+        auto other = makeArea(&host);
+        QVERIFY(other);
+        key(other.get(), Qt::Key_F10, Qt::ShiftModifier);
+        QCOMPARE(host.calls, QStringList({QStringLiteral("itemContext -1 -1")}));
     }
 
     void zoomSettingsFromTicktockrc()
