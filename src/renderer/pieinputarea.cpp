@@ -386,12 +386,12 @@ void PieInputArea::touchUngrabEvent()
     }
 }
 
-std::size_t PieInputArea::route(const RawEvent &raw)
+bool PieInputArea::route(const RawEvent &raw)
 {
     if (!m_router) {
         loadMatrix();
         if (!m_router) {
-            return 0;
+            return false;
         }
     }
     const std::string before = m_router->activeInput();
@@ -402,10 +402,11 @@ std::size_t PieInputArea::route(const RawEvent &raw)
         Q_EMIT activeInputChanged();
     }
     updateActivateHeld(); // before the intents: it is false by the time of a select
+    const bool held = !intents.empty() || m_router->matched();
     for (const Intent &i : intents) {
         apply(i);
     }
-    return intents.size();
+    return held;
 }
 
 void PieInputArea::apply(const Intent &i)
@@ -705,7 +706,13 @@ void PieInputArea::mousePressEvent(QMouseEvent *e)
     const QString d = deviceOf(e);
     m_lastPointer = e->position();
     notePointer(e->position());
-    route({d.toStdString(), "press", buttonOf(d, e->button()).toStdString(), e->position().x(), e->position().y(), 0});
+    const bool open = pieOpen();
+    if (!route({d.toStdString(), "press", buttonOf(d, e->button()).toStdString(), e->position().x(), e->position().y(), 0}) && !open) {
+        // No pie and no binding (a left click on the wallpaper, a click on a
+        // reply field under the area): it goes on to what lies below.
+        e->ignore();
+        return;
+    }
     e->accept();
 }
 
@@ -932,7 +939,7 @@ void PieInputArea::keyPressEvent(QKeyEvent *e)
     }
     const QString control = keyControl(e);
     const bool open = pieOpen();
-    if (route({"keyboard", "key", control.toStdString(), 0, 0, 0}) == 0 && !open) {
+    if (!route({"keyboard", "key", control.toStdString(), 0, 0, 0}) && !open) {
         e->ignore(); // No pie holds it: a key with no binding goes on (Esc to a list's own handler).
         return;
     }
@@ -958,7 +965,7 @@ void PieInputArea::keyReleaseEvent(QKeyEvent *e)
     // Version 8: Enter chooses as it is let go (the pie navigation rule).
     const QString control = keyControl(e);
     const bool open = pieOpen();
-    if (route({"keyboard", "key-release", control.toStdString(), 0, 0, 0}) == 0 && !open) {
+    if (!route({"keyboard", "key-release", control.toStdString(), 0, 0, 0}) && !open) {
         e->ignore();
         return;
     }
@@ -970,7 +977,7 @@ void PieInputArea::wheelEvent(QWheelEvent *e)
     const qreal notches = e->angleDelta().y() / 120.0;
     const bool open = pieOpen();
     const std::string control = (e->modifiers() & Qt::ControlModifier) ? "Ctrl" : "";
-    if (route({deviceOf(e).toStdString(), "scroll", control, e->position().x(), e->position().y(), notches, qreal(e->pixelDelta().y())}) == 0
+    if (!route({deviceOf(e).toStdString(), "scroll", control, e->position().x(), e->position().y(), notches, qreal(e->pixelDelta().y())})
         && !open) {
         e->ignore(); // No pie holds it: an unbound scroll goes on to what lies below.
         return;

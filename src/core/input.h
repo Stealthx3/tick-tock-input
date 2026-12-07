@@ -187,6 +187,14 @@ public:
     /// and its held activate. An empty `input` forgets every input's.
     void cancelStroke(const std::string &input = {});
 
+    /// The last event matched a binding, even one that gave no intent (an
+    /// `ignore`, a zoom switched off in the settings, a fraction of a wheel
+    /// notch): the input is held, not handed on to what lies below.
+    bool matched() const
+    {
+        return m_matched;
+    }
+
     const std::string &activeInput() const
     {
         return m_active;
@@ -201,6 +209,7 @@ public:
 private:
     Matrix m_matrix;
     std::string m_active;
+    bool m_matched = false;
     ZoomInputs m_zoomInputs;
     std::string m_heldSummon; ///< "<input>:<control>" of a press that summoned and is still held.
     std::set<std::string> m_pressedWhileOpen; ///< "<input>:<control>" of presses and keys made while a pie was open (version 8).

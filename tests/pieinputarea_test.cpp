@@ -790,6 +790,61 @@ private Q_SLOTS:
         area->setParentItem(nullptr);
     }
 
+    void unboundInputGoesOn()
+    {
+        // IN-5: with no pie open, a press no binding takes goes on to what
+        // lies below (a reply field under recall's area); a summoning press
+        // is still taken.
+        MockPointerController pie;
+        pie.open = false;
+        QQuickWindow window;
+        window.resize(200, 200);
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QMouseEvent left(QEvent::MouseButtonPress, QPointF(50, 50), QPointF(50, 50), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(area.get(), &left);
+        QVERIFY(!left.isAccepted());
+        QMouseEvent right(QEvent::MouseButtonPress, QPointF(50, 50), QPointF(50, 50), Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(area.get(), &right);
+        QVERIFY(right.isAccepted());
+        QMouseEvent rightUp(QEvent::MouseButtonRelease, QPointF(50, 50), QPointF(50, 50), Qt::RightButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(area.get(), &rightUp);
+        pie.open = true;
+        QMouseEvent onPie(QEvent::MouseButtonPress, QPointF(50, 50), QPointF(50, 50), Qt::MiddleButton, Qt::MiddleButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(area.get(), &onPie);
+        QVERIFY(onPie.isAccepted()); // an open pie holds everything (rule 1.11)
+        area->setParentItem(nullptr);
+
+        // IN-13: Ctrl and the wheel with that zoom switched off are held over
+        // a list too: they do nothing, as on a pie, and never scroll it.
+        {
+            KConfig c(QStringLiteral("ticktockrc"));
+            c.group(QStringLiteral("Input")).writeEntry("ZoomWheel", false);
+            c.sync();
+        }
+        MockController listPie;
+        listPie.open = false;
+        auto list = makeArea(&listPie);
+        QVERIFY(list);
+        list->setProperty("overList", true);
+        QSignalSpy scroll(list.get(), SIGNAL(listScrollRequested(qreal, QString)));
+        QSignalSpy zoom(list.get(), SIGNAL(listZoomRequested(int)));
+        QWheelEvent ctrl(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(list.get(), &ctrl);
+        QVERIFY(ctrl.isAccepted());
+        QCOMPARE(scroll.count(), 0);
+        QCOMPARE(zoom.count(), 0);
+        {
+            KConfig c(QStringLiteral("ticktockrc"));
+            c.group(QStringLiteral("Input")).writeEntry("ZoomWheel", true);
+            c.sync();
+        }
+    }
+
     void keypadAndShiftedKeys()
     {
         // IN-4: the keypad's keys and a plus typed with Shift match the
