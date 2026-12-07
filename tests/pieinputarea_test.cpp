@@ -102,6 +102,39 @@ Q_SIGNALS:
     void openChanged();
 };
 
+// A controller that closes whole (PieController's and ControlHost's dismiss()).
+class MockDismissController : public MockController
+{
+    Q_OBJECT
+
+public:
+    Q_INVOKABLE void dismiss()
+    {
+        calls << QStringLiteral("dismiss");
+        open = false;
+    }
+};
+
+// A controller three levels deep whose back() closes it at the top.
+class MockNotifyingBack : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool open READ isOpen)
+
+public:
+    int levels = 3;
+    QStringList calls;
+    bool isOpen() const
+    {
+        return levels > 0;
+    }
+    Q_INVOKABLE void back()
+    {
+        calls << QStringLiteral("back");
+        --levels;
+    }
+};
+
 // A controller that knows what is aimed (version 9: the host's itemContext).
 class MockItemContextController : public MockController
 {
@@ -657,6 +690,8 @@ private Q_SLOTS:
         QCoreApplication::sendEvent(area.get(), &up);
         QVERIFY(!pie.calls.contains(QStringLiteral("select")));
         area->setParentItem(nullptr);
+    }
+
     void keypadAndShiftedKeys()
     {
         // IN-4: the keypad's keys and a plus typed with Shift match the
@@ -682,6 +717,48 @@ private Q_SLOTS:
         QVERIFY(other);
         key(other.get(), Qt::Key_F10, Qt::ShiftModifier);
         QCOMPARE(host.calls, QStringList({QStringLiteral("itemContext -1 -1")}));
+    }
+
+    void metaClosesAnOpenPie()
+    {
+        // HS-18 (version 11): Meta tapped with a pie open closes it whole.
+        // The session blocks KWin's Meta shortcut then, so the surface sees
+        // the key itself; a host's modifierTapped does the same.
+        MockDismissController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        const auto meta = [&](QEvent::Type type) {
+            QKeyEvent e(type, Qt::Key_Meta, type == QEvent::KeyPress ? Qt::MetaModifier : Qt::NoModifier);
+            QCoreApplication::sendEvent(area.get(), &e);
+        };
+        meta(QEvent::KeyPress);
+        meta(QEvent::KeyRelease);
+        QCOMPARE(pie.calls, QStringList({QStringLiteral("dismiss")}));
+
+        // Meta with another key is a combination, not a tap.
+        pie.open = true;
+        pie.calls.clear();
+        meta(QEvent::KeyPress);
+        key(area.get(), Qt::Key_Right, Qt::MetaModifier);
+        meta(QEvent::KeyRelease);
+        QVERIFY(!pie.calls.contains(QStringLiteral("dismiss")));
+
+        QMetaObject::invokeMethod(area.get(), "modifierTapped", Q_ARG(QString, QStringLiteral("Meta")), Q_ARG(qreal, 10), Q_ARG(qreal, 10));
+        QCOMPARE(pie.calls.last(), QStringLiteral("dismiss"));
+
+        // No pie open: the surface leaves Meta to KWin's shortcut.
+        QSignalSpy summon(area.get(), SIGNAL(summonRequested(QString, qreal, qreal, bool, int)));
+        meta(QEvent::KeyPress);
+        meta(QEvent::KeyRelease);
+        QCOMPARE(summon.count(), 0);
+
+        // A controller without dismiss() goes back until it is closed.
+        MockNotifyingBack plain;
+        auto other = makeArea(&plain);
+        QVERIFY(other);
+        QMetaObject::invokeMethod(other.get(), "modifierTapped", Q_ARG(QString, QStringLiteral("Meta")), Q_ARG(qreal, 10), Q_ARG(qreal, 10));
+        QCOMPARE(plain.calls, QStringList({QStringLiteral("back"), QStringLiteral("back"), QStringLiteral("back")}));
     }
 
     void zoomSettingsFromTicktockrc()

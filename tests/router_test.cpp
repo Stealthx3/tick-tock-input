@@ -49,7 +49,7 @@ QString kinds(const std::vector<Intent> &intents)
 {
     QStringList s;
     for (const Intent &i : intents) {
-        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay", "SummonMenuBar", "ItemContext", "ScrollList"};
+        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay", "SummonMenuBar", "ItemContext", "ScrollList", "Dismiss"};
         s << QString::fromLatin1(names[int(i.kind)]);
     }
     return s.join(QLatin1Char(','));
@@ -279,12 +279,14 @@ private Q_SLOTS:
     // pie's hub, which tick-tock-timepiece and tick-tock-pie-engine test.
     void everyRowGoesHomeWithMeta()
     {
+        // Meta opens home; tapped with a pie open it closes the pie whole
+        // (version 11, the maintainer's decision of 7 December 2026, HS-18).
         for (const MatrixRow &row : desktop().rows) {
             for (bool open : {false, true}) {
                 InputRouter router(desktop(), row.input);
                 const auto out = router.handle(ev(row.input.c_str(), "key-tap", "Meta"), open);
                 QVERIFY2(!out.empty(), row.input.c_str());
-                QCOMPARE(kinds({out.back()}), QStringLiteral("SummonHome"));
+                QCOMPARE(kinds({out.back()}), open ? QStringLiteral("Dismiss") : QStringLiteral("SummonHome"));
             }
         }
     }
@@ -530,10 +532,37 @@ private Q_SLOTS:
         QVERIFY(r2.matrix);
         InputRouter router(*r2.matrix, "keyboard");
         QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true, true)), QStringLiteral("Step"));
-        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":11,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":12,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         // Versions 3 and 4 documents are still read.
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":4,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+    }
+
+    // IN-16: a document may use only what its own version has, since a
+    // reader of that version would refuse the rest.
+    void versionsHoldTheirOwnFeatures()
+    {
+        const auto doc = [](int version, const char *binding) {
+            return readMatrix(QStringLiteral(R"({"format":"org.ticktock.input-matrix","version":%1,"rows":[{"input":"keyboard","mode":"child-ring","bindings":[%2]}]})")
+                                  .arg(version)
+                                  .arg(QString::fromLatin1(binding))
+                                  .toStdString());
+        };
+        const char *list = R"({"event":"key","control":"Down","when":"list","intent":"scroll-list","unit":"rows"})";
+        QVERIFY(!doc(6, list).matrix);
+        QVERIFY(QString::fromStdString(doc(6, list).errors.front()).contains(QStringLiteral("version 7")));
+        QVERIFY(doc(7, list).matrix);
+        const char *context = R"({"event":"key","control":"Menu","when":"open","intent":"item-context"})";
+        QVERIFY(!doc(8, context).matrix);
+        QVERIFY(doc(9, context).matrix);
+        const char *listZoom = R"({"event":"key","control":"Ctrl++","when":"list","intent":"zoom","delta":1})";
+        QVERIFY(!doc(9, listZoom).matrix);
+        QVERIFY(doc(10, listZoom).matrix);
+        const char *dismiss = R"({"event":"key-tap","control":"Meta","when":"open","intent":"dismiss"})";
+        QVERIFY(!doc(10, dismiss).matrix);
+        QVERIFY(doc(11, dismiss).matrix);
+        QVERIFY(!doc(7, R"({"event":"key-release","control":"Return","when":"open","intent":"select"})").matrix);
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"touch-screen","mode":"node-chain","hold":{"ms":500,"tolerance":12}}]})").matrix);
     }
 
     // Version 4: press and hold timing per row, for hosts to read.

@@ -39,16 +39,22 @@ cat >"$home/session.sh" <<'SESSION'
 export QT_QPA_PLATFORM=wayland
 dbus-update-activation-environment WAYLAND_DISPLAY QT_QPA_PLATFORM XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_DATA_HOME 2>/dev/null
 h="$TT_HOME"; r="$h/result"
+# What this script starts is killed by PID: dash's $(jobs -p) is always empty.
+pids=""
+trap 'kill $pids 2>/dev/null' EXIT
 prop() {
     dbus-send --session --print-reply=literal --dest=org.ticktock.FirstTest /Pie org.freedesktop.DBus.Properties.Get \
         string:org.ticktock.FirstTest "string:$1" 2>/dev/null | sed 's/^ *variant *//; s/^ *//; s/ *$//'
 }
 "$TT_TESTWIN" Alpha "$h/windows.log" >"$h/alpha.log" 2>&1 &
+pids="$pids $!"
 sleep 1
 "$TT_TESTWIN" Beta "$h/windows.log" >"$h/beta.log" 2>&1 &
+pids="$pids $!"
 sleep 1.5
 QML_IMPORT_PATH="$TT_QMLPATH" TICKTOCK_INPUT_MATRIX="$TT_MATRIX" QT_FORCE_STDERR_LOGGING=1 \
     QT_LOGGING_RULES="org.ticktock.input.debug=true" WAYLAND_DEBUG="${TT_WAYLAND_DEBUG:-0}" "$TT_APP" >"$h/app.log" 2>&1 &
+pids="$pids $!"
 for i in $(seq 1 50); do
     dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.NameHasOwner \
         string:org.ticktock.FirstTest 2>/dev/null | grep -q 'boolean true' && break
@@ -74,7 +80,6 @@ done
 echo "open_after_click=$(prop IsOpen)" >>"$r"
 echo "activated=$(prop LastActivated)" >>"$r"
 echo "alpha_last=$(grep '^Alpha ' "$h/windows.log" | tail -n 1)" >>"$r"
-kill $(jobs -p) 2>/dev/null
 exit 0
 SESSION
 chmod +x "$home/session.sh"
@@ -91,11 +96,22 @@ fi
 
 TT_WAYLAND_DEBUG="${TICKTOCK_WAYLAND_DEBUG:-0}" TT_HOME="$home" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_MATRIX="$MATRIX" TT_FAKE="$FAKE" TT_TESTWIN="$TESTWIN" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
-    timeout 120 dbus-run-session -- kwin_wayland $backend --width 1280 --height 800 --no-lockscreen \
-    --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1
+    setsid timeout 120 dbus-run-session -- kwin_wayland $backend --width 1280 --height 800 --no-lockscreen \
+    --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1 &
+# Its own process group, killed whole at the end (IN-18).
+group=$!
+wait $group
+# Anything of the session still running now leaked: the session script
+# and the stand-ins must end it themselves. Then the group goes, whatever.
+sleep 0.5
+left=$(command -v pgrep >/dev/null && pgrep -l -g "$group" | tr '\n' ' ')
+env kill -s KILL -- "-$group" 2>/dev/null
 
 echo "--- result"; cat "$home/result" 2>/dev/null
 ok=1
+if [ -n "$left" ]; then
+    echo "FAIL: left running after the session: $left"; ok=0
+fi
 grep -q '^summon=500,400,' "$home/result" 2>/dev/null || { echo "FAIL: the pie did not open at the pointer (500,400)"; ok=0; }
 grep -q '^open_after_meta=.*true' "$home/result" 2>/dev/null || { echo "FAIL: Meta did not open the pie"; ok=0; }
 grep -q '^open_after_click=.*false' "$home/result" 2>/dev/null || { echo "FAIL: the click did not close the pie"; ok=0; }

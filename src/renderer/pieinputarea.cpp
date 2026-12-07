@@ -436,6 +436,17 @@ void PieInputArea::apply(const Intent &i)
     case IntentKind::Zoom:
         QMetaObject::invokeMethod(c, "zoomBy", Q_ARG(int, i.delta));
         break;
+    case IntentKind::Dismiss:
+        // Version 11: the whole pie closes. PieController and ControlHost
+        // have dismiss(); any other controller goes back until it is closed.
+        if (controllerHas("dismiss()")) {
+            QMetaObject::invokeMethod(c, "dismiss");
+        } else {
+            for (int level = 0; level < 64 && pieOpen(); ++level) {
+                QMetaObject::invokeMethod(c, "back");
+            }
+        }
+        break;
     case IntentKind::QuickSelect: {
         bool done = false;
         QMetaObject::invokeMethod(c, "quickSelect", Q_RETURN_ARG(bool, done), Q_ARG(QString, QString::fromStdString(i.text)));
@@ -601,6 +612,7 @@ void PieInputArea::touchPinch(qreal change)
 
 void PieInputArea::mousePressEvent(QMouseEvent *e)
 {
+    m_metaAlone = false; // Meta with a click is not a tap
     const QString d = deviceOf(e);
     m_lastPointer = e->position();
     notePointer(e->position());
@@ -802,15 +814,23 @@ void PieInputArea::keyPressEvent(QKeyEvent *e)
     }
     // Modifier presses alone are not combinations.
     switch (e->key()) {
-    case Qt::Key_Control:
-    case Qt::Key_Shift:
-    case Qt::Key_Alt:
     case Qt::Key_Meta:
     case Qt::Key_Super_L:
     case Qt::Key_Super_R:
+        // With a pie open the session blocks KWin's Meta shortcut, so a Meta
+        // tap reaches this surface as the key itself (HS-18): noted here,
+        // it counts as a tap if no other key comes before its release.
+        m_metaAlone = pieOpen();
+        e->accept();
+        return;
+    case Qt::Key_Control:
+    case Qt::Key_Shift:
+    case Qt::Key_Alt:
+        m_metaAlone = false;
         e->accept();
         return;
     default:
+        m_metaAlone = false;
         break;
     }
     const QString control = keyControl(e);
@@ -825,6 +845,16 @@ void PieInputArea::keyPressEvent(QKeyEvent *e)
 void PieInputArea::keyReleaseEvent(QKeyEvent *e)
 {
     if (e->isAutoRepeat()) {
+        e->accept();
+        return;
+    }
+    if (e->key() == Qt::Key_Meta || e->key() == Qt::Key_Super_L || e->key() == Qt::Key_Super_R) {
+        const bool tap = m_metaAlone && pieOpen();
+        m_metaAlone = false;
+        if (tap) {
+            const QPointF at = m_lastPointer.value_or(QPointF(width() / 2, height() / 2));
+            modifierTapped(QStringLiteral("Meta"), at.x(), at.y());
+        }
         e->accept();
         return;
     }
