@@ -206,6 +206,7 @@ private:
     QString m_lastError;
     std::unique_ptr<ticktock::input::InputRouter> m_router;
     bool m_pointerSeen = false;
+    bool m_metaAlone = false; ///< Meta went down with a pie open and nothing else since: its release is a tap.
     std::optional<QPointF> m_lastPointer; ///< Where the last pointer report or summon was.
     QBasicTimer m_holdTimer; ///< Press and hold on a touch screen.
     bool m_holdArmed = false; ///< A touch held still on an open pie: lifted there, it cancels.
