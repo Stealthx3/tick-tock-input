@@ -251,8 +251,23 @@ void PieInputArea::tellInput() const
     if (!m_controller || input.isEmpty()) {
         return;
     }
+    // Only a declared `input` (PieController's): writing any other object's
+    // makes a dynamic property nobody reads. A controller without one that
+    // passes input on to a pie (tick-tock-controls' ControlHost, by its `pie`)
+    // has the pie told instead.
+    const auto hasInput = [](const QObject *o) {
+        return o && o->metaObject()->indexOfProperty("input") >= 0;
+    };
+    QObject *target = m_controller;
+    if (!hasInput(target)) {
+        const int pie = target->metaObject()->indexOfProperty("pie");
+        target = pie >= 0 ? target->metaObject()->property(pie).read(target).value<QObject *>() : nullptr;
+        if (!hasInput(target)) {
+            return;
+        }
+    }
     // The engine calls the touch screen "touch"; the other names are the matrix's.
-    m_controller->setProperty("input", input == QLatin1String("touch-screen") ? QStringLiteral("touch") : input);
+    target->setProperty("input", input == QLatin1String("touch-screen") ? QStringLiteral("touch") : input);
 }
 
 bool PieInputArea::activateHeld() const

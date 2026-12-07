@@ -166,7 +166,8 @@ private:
     int touchHoldMs() const;
     qreal touchHoldTolerance() const;
     bool controllerHas(const char *signature) const;
-    /// Sets the controller's `input` to the active input, for its hints.
+    /// Sets the controller's `input` to the active input, for its hints; or
+    /// its pie's, when the controller has a `pie` and no `input` of its own.
     void tellInput() const;
     /// Publishes the router's activateHeld when it changed.
     void updateActivateHeld();
