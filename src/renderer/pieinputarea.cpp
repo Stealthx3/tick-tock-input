@@ -388,7 +388,10 @@ void PieInputArea::apply(const Intent &i)
         break;
     }
     case IntentKind::SetMode:
-        c->setProperty("mode", mode);
+        // A declared `mode` only, as for `input` (IN-12).
+        if (c->metaObject()->indexOfProperty("mode") >= 0) {
+            c->setProperty("mode", mode);
+        }
         break;
     case IntentKind::Turn:
         if (controllerHas("turn(double)")) {
