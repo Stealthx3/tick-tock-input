@@ -322,6 +322,11 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
             // and a change of direction starts over.
             i.kind = IntentKind::Zoom;
             double &acc = m_scrollZoom[e.device];
+            int &target = m_scrollZoomWhen[e.device];
+            if (target != static_cast<int>(b.when)) {
+                target = static_cast<int>(b.when); // half a notch on the clock is not the pie's (IN-8)
+                acc = 0;
+            }
             if ((acc > 0 && e.amount < 0) || (acc < 0 && e.amount > 0)) {
                 acc = 0;
             }

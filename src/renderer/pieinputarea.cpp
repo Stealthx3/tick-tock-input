@@ -26,6 +26,16 @@ namespace
 // puts it in the touch screen row, as a guess: the design documents set none).
 constexpr int fallbackHoldMs = 500;
 constexpr qreal fallbackHoldTolerance = 12;
+// PLACEHOLDER: a pinch of 12% is one zoom notch (the motion studies' notch
+// is 12%), counted in log scale so growing and shrinking match (open point 5).
+const qreal pinchNotch = std::log(1.12);
+// PLACEHOLDER (IN-7): over an open control a two-finger gesture is a twist
+// once it turns 8 degrees, or a zoom once it scales 6%, whichever comes first.
+// No design document sets these.
+constexpr qreal twistLockDegrees = 8;
+const qreal zoomLockScale = std::log(1.06);
+// A host's touch pinch reported after this long is a new pinch.
+constexpr int hostPinchPauseMs = 300;
 // PLACEHOLDER: a stick tilted less than this reads as centered. Common
 // gamepad dead zones are 10 to 20%; no design document sets one.
 constexpr qreal stickDeadZone = 0.15;
@@ -519,14 +529,64 @@ void PieInputArea::gesture(const QString &name)
     route({"touchpad", "gesture", name.toStdString(), 0, 0, 0});
 }
 
+void PieInputArea::pinchNotches(const char *device, qreal logScale, QPointF at, qreal &acc)
+{
+    acc += logScale;
+    while (std::abs(acc) >= pinchNotch) {
+        const qreal step = acc > 0 ? 1 : -1;
+        acc -= step * pinchNotch;
+        route({device, "pinch", "", at.x(), at.y(), step});
+    }
+}
+
+void PieInputArea::resetTwoFinger()
+{
+    m_twoFinger = TwoFinger::Undecided;
+    m_pendingTurn = 0;
+    m_pendingScale = 0;
+}
+
+void PieInputArea::twoFinger(const char *device, qreal logScale, qreal degrees, QPointF at, qreal &acc)
+{
+    if (m_twoFinger == TwoFinger::Undecided) {
+        if (!controlActive()) {
+            m_twoFinger = TwoFinger::Both; // nothing to twist: a pinch zooms from the start
+        } else {
+            m_pendingTurn += degrees;
+            m_pendingScale += logScale;
+            if (std::abs(m_pendingTurn) >= twistLockDegrees) {
+                m_twoFinger = TwoFinger::Twist;
+                degrees = m_pendingTurn; // nothing of the turn is lost
+            } else if (std::abs(m_pendingScale) >= zoomLockScale) {
+                m_twoFinger = TwoFinger::Zoom;
+                logScale = m_pendingScale;
+            } else {
+                qCDebug(lcInput) << device << "two fingers undecided: turned" << m_pendingTurn << "scaled" << std::exp(m_pendingScale);
+                return;
+            }
+            m_pendingTurn = m_pendingScale = 0;
+        }
+    }
+    // CT-15: the recogniser's decision, for a twist that does not tick.
+    qCDebug(lcInput) << device << "two fingers" << (m_twoFinger == TwoFinger::Twist ? "twist" : m_twoFinger == TwoFinger::Zoom ? "zoom" : "both")
+                     << "turn" << degrees << "scale" << std::exp(logScale);
+    if (m_twoFinger != TwoFinger::Zoom && degrees != 0) {
+        route({device, "rotate", "", at.x(), at.y(), degrees});
+    }
+    if (m_twoFinger != TwoFinger::Twist && logScale != 0) {
+        pinchNotches(device, logScale, at, acc);
+    }
+}
+
 void PieInputArea::touchPinch(qreal change)
 {
-    // PLACEHOLDER, as for the other pinches: 12% of pinch is one notch.
-    m_hostPinch += change;
-    while (std::abs(m_hostPinch) >= 0.12) {
-        const qreal step = m_hostPinch > 0 ? 1 : -1;
-        m_hostPinch -= step * 0.12;
-        route({"touch-screen", "pinch", "", 0, 0, step});
+    // A pause ends the pinch: what was left of a notch does not carry over (IN-8).
+    if (!m_hostPinchClock.isValid() || m_hostPinchClock.elapsed() > hostPinchPauseMs) {
+        m_hostPinch = 0;
+    }
+    m_hostPinchClock.start();
+    if (change > -1) {
+        pinchNotches("touch-screen", std::log1p(change), QPointF(), m_hostPinch);
     }
 }
 
@@ -607,6 +667,8 @@ void PieInputArea::touchEvent(QTouchEvent *e)
             m_multiTouch = true;
             m_holdTimer.stop();
             m_touchPinch = 0;
+            resetTwoFinger();
+            qCDebug(lcInput) << "touch-screen two fingers down: angle" << angle << "distance" << dist;
             dropActivate();
             if (controlActive()) {
                 // A control's own drag ends here; a pie's stroke is dropped
@@ -616,18 +678,8 @@ void PieInputArea::touchEvent(QTouchEvent *e)
         } else {
             qreal turn = angle - m_touchAngle;
             turn -= 360 * std::round(turn / 360);
-            if (turn != 0) {
-                route({"touch-screen", "rotate", "", mid.x(), mid.y(), turn});
-            }
-            if (m_touchDistance > 0) {
-                // PLACEHOLDER, as for the touchpad: 12% of pinch is one notch.
-                m_touchPinch += dist / m_touchDistance - 1;
-                while (std::abs(m_touchPinch) >= 0.12) {
-                    const qreal step = m_touchPinch > 0 ? 1 : -1;
-                    m_touchPinch -= step * 0.12;
-                    route({"touch-screen", "pinch", "", mid.x(), mid.y(), step});
-                }
-            }
+            const qreal scale = m_touchDistance > 0 && dist > 0 ? std::log(dist / m_touchDistance) : 0;
+            twoFinger("touch-screen", scale, turn, mid, m_touchPinch);
         }
         m_touchAngle = angle;
         m_touchDistance = dist;
@@ -778,22 +830,20 @@ bool PieInputArea::event(QEvent *e)
     if (e->type() == QEvent::NativeGesture) {
         auto *g = static_cast<QNativeGestureEvent *>(e);
         if (g->gestureType() == Qt::ZoomNativeGesture) {
-            // PLACEHOLDER: a pinch of 12% counts as one zoom notch (the
-            // motion studies' notch is 12%).
-            m_pinch += g->value();
-            while (std::abs(m_pinch) >= 0.12) {
-                const qreal step = m_pinch > 0 ? 1 : -1;
-                m_pinch -= step * 0.12;
-                route({"touchpad", "pinch", "", g->position().x(), g->position().y(), step});
+            // The change in scale since the last event (0.1: 10% larger).
+            if (g->value() > -1) {
+                twoFinger("touchpad", std::log1p(g->value()), 0, g->position(), m_pinch);
             }
         } else if (g->gestureType() == Qt::RotateNativeGesture) {
             // A two-finger twist on the touchpad (rule 2.9): degrees,
             // clockwise positive as Wayland's pointer gestures report it.
             if (g->value() != 0) {
-                route({"touchpad", "rotate", "", g->position().x(), g->position().y(), g->value()});
+                twoFinger("touchpad", 0, g->value(), g->position(), m_pinch);
             }
-        } else if (g->gestureType() == Qt::EndNativeGesture) {
+        } else if (g->gestureType() == Qt::BeginNativeGesture || g->gestureType() == Qt::EndNativeGesture) {
+            // Each pinch starts afresh: no leftover notch, no lock (IN-8).
             m_pinch = 0;
+            resetTwoFinger();
         }
         e->accept();
         return true;

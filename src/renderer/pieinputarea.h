@@ -21,6 +21,7 @@
 #include <KConfigWatcher>
 
 #include <QBasicTimer>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QPointer>
 #include <QQuickItem>
@@ -179,6 +180,16 @@ private:
     /// The key as the matrix's keyboard row names it ("Ctrl++", "Enter").
     static QString keyControl(const QKeyEvent *event);
     void notePointer(QPointF p);
+    /// Adds a pinch's change in scale, in log scale (ln of the ratio), to
+    /// `acc` and routes each whole notch as `device`'s pinch at `at` (IN-9:
+    /// growing to x2 and shrinking to x0.5 are as many notches).
+    void pinchNotches(const char *device, qreal logScale, QPointF at, qreal &acc);
+    /// One update of a two-finger gesture (touchpad or touch screen): a
+    /// change in scale and a turn in degrees. Over an open control the
+    /// gesture locks to the first of a twist or a zoom to pass its threshold,
+    /// so a pinch does not also turn the control (IN-7).
+    void twoFinger(const char *device, qreal logScale, qreal degrees, QPointF at, qreal &acc);
+    void resetTwoFinger();
     /// Whether a pointer report at `p` is motion: false when the pointer is
     /// where it last was (Qt Quick re-sends hover events at a still pointer
     /// whenever the scene changes under it).
@@ -201,7 +212,12 @@ private:
     bool m_holdArmed = false; ///< A touch held still on an open pie: lifted there, it cancels.
     QPointF m_touchStart;
     qreal m_hostPinch = 0; ///< As m_pinch, for touchPinch().
-    qreal m_pinch = 0; ///< Pinch steps not yet turned into a zoom notch.
+    QElapsedTimer m_hostPinchClock; ///< Since the last touchPinch(): a pause ends that pinch.
+    enum class TwoFinger { Undecided, Zoom, Twist, Both };
+    TwoFinger m_twoFinger = TwoFinger::Undecided; ///< What the two-finger gesture under way does.
+    qreal m_pendingTurn = 0; ///< Degrees, while the gesture is undecided.
+    qreal m_pendingScale = 0; ///< Log scale, while the gesture is undecided.
+    qreal m_pinch = 0; ///< A touchpad pinch's log scale not yet turned into a zoom notch.
     // Two fingers on a touch screen: a twist and a pinch.
     bool m_multiTouch = false; ///< Two fingers came down: the single-finger stroke is over.
     qreal m_touchAngle = 0;

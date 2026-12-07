@@ -117,6 +117,10 @@ public:
     {
         calls << QStringLiteral("step2 %1").arg(delta);
     }
+    Q_INVOKABLE void twist(qreal degrees)
+    {
+        calls << QStringLiteral("twist %1").arg(degrees, 0, 'g', 6);
+    }
 };
 
 class PieInputAreaTest : public QObject
@@ -594,6 +598,75 @@ private Q_SLOTS:
         QVERIFY(other);
         key(other.get(), Qt::Key_F10, Qt::ShiftModifier);
         QCOMPARE(host.calls, QStringList({QStringLiteral("itemContext -1 -1")}));
+    }
+
+    void pinchAndTwist()
+    {
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockControlHost host; // a control is open
+        auto area = makeArea(&host);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        std::unique_ptr<QPointingDevice> pad(QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad));
+        const auto gesture = [&](Qt::NativeGestureType type, qreal value) {
+            QNativeGestureEvent e(type, pad.get(), 2, QPointF(50, 50), QPointF(50, 50), QPointF(50, 50), value, QPointF());
+            QCoreApplication::sendEvent(&window, &e);
+        };
+        const auto twists = [&] {
+            return host.calls.filter(QStringLiteral("twist")).size();
+        };
+        const auto zooms = [&] {
+            return host.calls.filter(QStringLiteral("zoomBy")).size();
+        };
+
+        // IN-7: fingers never stay aligned. A pinch over an open control
+        // zooms and does not turn it.
+        gesture(Qt::BeginNativeGesture, 0);
+        for (int i = 0; i < 8; ++i) {
+            gesture(Qt::ZoomNativeGesture, 0.03);
+            gesture(Qt::RotateNativeGesture, 1);
+        }
+        gesture(Qt::EndNativeGesture, 0);
+        QCOMPARE(twists(), 0);
+        QVERIFY(zooms() >= 1);
+
+        // And a twist turns it, all of it, and does not zoom.
+        host.calls.clear();
+        gesture(Qt::BeginNativeGesture, 0);
+        for (int i = 0; i < 4; ++i) {
+            gesture(Qt::RotateNativeGesture, 3);
+            gesture(Qt::ZoomNativeGesture, 0.005);
+        }
+        gesture(Qt::EndNativeGesture, 0);
+        QCOMPARE(zooms(), 0);
+        QCOMPARE(host.calls, QStringList({QStringLiteral("twist 9"), QStringLiteral("twist 3")}));
+        area->setParentItem(nullptr);
+
+        // IN-8: a pause ends the host's pinch; nothing of it carries over.
+        MockController pie;
+        pie.open = false;
+        auto list = makeArea(&pie);
+        QVERIFY(list);
+        list->setProperty("overList", true);
+        QSignalSpy zoom(list.get(), SIGNAL(listZoomRequested(int)));
+        QMetaObject::invokeMethod(list.get(), "touchPinch", Q_ARG(qreal, 0.07));
+        QTest::qWait(400);
+        QMetaObject::invokeMethod(list.get(), "touchPinch", Q_ARG(qreal, 0.07));
+        QCOMPARE(zoom.count(), 0);
+
+        // IN-9: growing to x2 and shrinking to x0.5 are as many notches.
+        QTest::qWait(400);
+        QMetaObject::invokeMethod(list.get(), "touchPinch", Q_ARG(qreal, 1.0));
+        const int in = zoom.count();
+        QCOMPARE(in, 6); // ln 2 / ln 1.12
+        QTest::qWait(400);
+        QMetaObject::invokeMethod(list.get(), "touchPinch", Q_ARG(qreal, -0.5));
+        QCOMPARE(zoom.count() - in, 6);
+        QCOMPARE(zoom.last().at(0).toInt(), -1);
     }
 
     void zoomSettingsFromTicktockrc()

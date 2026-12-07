@@ -203,6 +203,7 @@ private:
     /// Scroll toward the next zoom notch per input: high-resolution wheels and
     /// touchpads report fractions of a notch, and only whole notches zoom.
     std::map<std::string, double> m_scrollZoom;
+    std::map<std::string, int> m_scrollZoomWhen; ///< What that scroll zooms (the binding's `when`): another target starts over.
     std::map<std::string, double> m_scrollRows; ///< Fractions of a row per input, for scroll-list.
 };
 
