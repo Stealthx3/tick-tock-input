@@ -167,6 +167,30 @@ private Q_SLOTS:
         QCOMPARE(kinds(r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 0.6), PieState{true})), QStringLiteral("Zoom"));
     }
 
+    void lostReleasesAreForgotten()
+    {
+        // IN-3: a held summon whose release was lost is forgotten when the
+        // same button is pressed again, or when the stroke is cancelled.
+        InputRouter router(desktop());
+        router.handle(ev("mouse", "press", "right", 5, 5), false);
+        router.handle(ev("mouse", "press", "right", 5, 5), true); // its release never came
+        QCOMPARE(kinds(router.handle(ev("mouse", "release", "right", 50, 5), true)), QStringLiteral("ItemContext"));
+
+        router.handle(ev("mouse", "press", "right", 5, 5), false);
+        router.cancelStroke("keyboard"); // another input's: kept
+        QCOMPARE(kinds(router.handle(ev("mouse", "release", "right", 50, 5), true)), QStringLiteral("Release"));
+        router.handle(ev("mouse", "press", "right", 5, 5), false);
+        router.cancelStroke("mouse");
+        QCOMPARE(kinds(router.handle(ev("mouse", "release", "right", 50, 5), true)), QStringLiteral("ItemContext"));
+
+        // Enter pressed on a pie that then closed: its release chooses nothing.
+        router.handle(ev("keyboard", "key", "Return"), true);
+        QVERIFY(router.activateHeld());
+        router.cancelStroke();
+        QVERIFY(!router.activateHeld());
+        QCOMPARE(kinds(router.handle(ev("keyboard", "key-release", "Return"), true)), QString());
+    }
+
     void zoomTakesTheDirection()
     {
         InputRouter router(desktop());
