@@ -21,6 +21,7 @@
 #include <KConfigWatcher>
 
 #include <QBasicTimer>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QPointer>
 #include <QQuickItem>
@@ -170,6 +171,8 @@ private:
     bool pullAimed() const;
     /// The touch screen's hold from the matrix, or the placeholder.
     int touchHoldMs() const;
+    /// How long the touch that `end` lifts was down, by the events' times.
+    qint64 touchHeldFor(const QTouchEvent *end) const;
     qreal touchHoldTolerance() const;
     bool controllerHas(const char *signature) const;
     /// Sets the controller's `input` to the active input, for its hints.
@@ -212,7 +215,10 @@ private:
     bool m_metaAlone = false; ///< Meta went down with a pie open and nothing else since: its release is a tap.
     std::optional<QPointF> m_lastPointer; ///< Where the last pointer report or summon was.
     QBasicTimer m_holdTimer; ///< Press and hold on a touch screen.
-    bool m_holdArmed = false; ///< A touch held still on an open pie: lifted there, it cancels.
+    bool m_holdArmed = false; ///< The touch down has not moved on, nor been dropped: it may still be a hold.
+    bool m_holdSummoned = false; ///< Its hold already summoned (no pie was open): the lift is only the release.
+    quint64 m_touchBeginTime = 0; ///< TouchBegin's timestamp: a hold is judged by the events' own times (SH-C3).
+    QElapsedTimer m_touchClock; ///< For sources whose events carry no timestamp.
     QPointF m_touchStart;
     qreal m_hostPinch = 0; ///< As m_pinch, for touchPinch().
     qreal m_pinch = 0; ///< Pinch steps not yet turned into a zoom notch.
