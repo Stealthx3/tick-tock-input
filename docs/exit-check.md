@@ -110,4 +110,17 @@ In the Tick-Tock session. "Pie" is any pie (home on Meta, a context pie on a two
 31. Held activate (pressed look): press and hold the mouse button, a finger, the pen tip, or Enter on the reel's hub: it lights while held and chooses on the release. (A gamepad's A is release 2: not on this sheet.)
 32. Pinch, any row with a pie open: note again how much pinch one notch takes (open point 5).
 
+### Added on 7 December (audit fix pass)
+
+33. Keypad (IN-4): keypad Enter on an open pie chooses; Ctrl with plus (Shift+= on a US layout) and keypad plus and minus zoom, and run no quick-select.
+34. Pen (IN-19), with the home app started with `QT_LOGGING_RULES=org.ticktock.input.debug=true`: a barrel press on the desktop opens the Table pie; on an open pie hover aims, a tip tap chooses, the barrel gives the item's context. The log shows `pen …` lines.
+35. Touchpad hover (IN-20): with the debug log, click with the touchpad, then move: the moves stay `touchpad`.
+36. A pie of switches opened from the keyboard reads "Press Enter to flip"; touched, "Tap to flip" (IN-1; needs controls' and home-search's parts).
+37. Recall: reply to a row from recall and click in the reply field: the cursor lands and Send works (IN-5; needs notifications' part).
+38. Two-finger pinch on an open pie with a pull slice, lift, then hover the pull slice with the mouse: the pull does not follow (IN-2; needs the engine's `pointerCancelled()`).
+39. With a pie open over Kate, tap Alt: no menu-bar pie (IN-6).
+40. Pinch on an open dial: it zooms and the dial does not turn; a twist turns it and does not zoom (IN-7).
+41. Meta tapped with home, a search or the widget overlay open closes it (HS-18).
+42. Ctrl and the wheel of a real mouse over the clock and an open pie zoom (LW-46: a virtual pointer was classed as a touchpad).
+
 Controller, dwell and switch access, and haptics are release 2: not checked.

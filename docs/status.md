@@ -130,6 +130,23 @@ Branch `zoom-input-settings`, check 6.4 "zoom inputs". Installed kcfg `ticktock-
 
 The maintainer chose a three-finger click (middle click) on a title bar for the window pie, in place of a press: KWin scripts and effects have no hold gesture, and a new compiled hook is not allowed. The session sets the title bar's middle click (tick-tock-shell#49). The design matrix still says "press" (tick-tock-shell owns it). Open point 9 and M3's list: the three-finger press is no longer pending.
 
+## Audit fix pass (2026-12-07, in review)
+
+The pre-checklist audit of 2026-12-06 (`input.md` in the audit folder): IN-1 to IN-20 and the routed items, one pull request per fix.
+
+- #35 (merged): keypad keys and Shift+plus match the keyboard row (IN-4); kcfg wording (IN-14); hand check 13 names the click method (IN-10).
+- #36: strokes end when the area hides, loses its grab or the pie closes (IN-3, IN-15).
+- #37: the input in use reaches the pie through a ControlHost; no dynamic properties (IN-1, IN-12).
+- #38: unbound presses with no pie go on; held input with no intent stays held (IN-5, IN-13).
+- #39: the pen's tablet events reach the area; hover keeps the touchpad; Ctrl and a touchpad scroll zoom (IN-19, IN-20, LW-46).
+- #40: matrix version 11, Meta tapped with a pie open closes it (HS-18, the maintainer's decision of 7 December 2026); versions hold their own features (IN-16).
+- #41: pinch and twist lock to one over a control; log-scale notches; no leftovers (IN-7, IN-8, IN-9); the recogniser's log (CT-15).
+- #42: nothing an e2e session starts outlives its test (IN-18).
+- #43: Alt opens no menu-bar pie over an open Tick-Tock pie (IN-6).
+- #44: the engine's press is cancelled when a touch stroke is dropped (IN-2); merges after tick-tock-pie-engine's `pointerCancelled()`.
+
+Not here: IN-11 (controls), IN-17 (windows), IN-14's KCM wording (themes), IN-5's main fix (notifications), IN-10's click method (the session, tick-tock-shell). F-15 (context pies' touch tap): the touch row is not the cause (walk cells 88 and 90: a touch press and release on an open pie give press and release; the engine's press aims at the target). TP-15 (a key for the status pie): no design document gives one; a design question.
+
 ## Next
 
 - Formats 3 to 8 are merged (the last: scrolling a list for recall, the pie navigation rule), with the Alt tap's KWin script and its end-to-end test. tick-tock-controls wires `aim`, `pull` and `step2` into `ControlHost`; notifications' recall uses format 7.
@@ -141,7 +158,7 @@ The maintainer chose a three-finger click (middle click) on a title bar for the 
 2. **Meta from the keyboard**: decided 4 December 2026, at the pointer in release 1.
 3. **Pen barrel button "cancels"**: read as back a level, then close (interpretation, as the case study notes).
 4. **Quick-select modifiers**: every Ctrl, Alt and Meta combination is offered to the open pie (which modifier carries what is a matrix open point).
-5. **Press and hold** on a touch screen: 500 ms and 12 px (placeholder; no document sets them). **Pinch**: 12% of pinch per zoom notch (placeholder, after the motion studies' 12% notch).
+5. **Press and hold** on a touch screen: 500 ms and 12 px (placeholder; no document sets them). **Pinch**: 12% of pinch per zoom notch, counted in log scale (placeholder, after the motion studies' 12% notch). **Pinch or twist over a control**: the gesture locks after 8° of turn or 6% of scale (placeholders, IN-7; design question).
 6. **Mouse and touchpad** cannot be told apart by a Wayland client: Qt reports some pointers as touchpads (KWin's fake pointer among them). Both rows use node chains with the same bindings here, so the pie behaves the same, but per-device tuning (case study p. 31) will need another source, such as KWin's input device list.
 7. **Who owns Meta in a full Tick-Tock session** (see tick-tock-pie-engine, open point 9).
 8. **The first-test app's window order** is most recently used first (placeholder; the window pie's order belongs to tick-tock-windows).
@@ -156,12 +173,16 @@ The maintainer chose a three-finger click (middle click) on a title bar for the 
 17. **Home from the clock**: decided 1 December 2026, the Timepiece owns the clock's click; the rows' `key-tap Meta` notes say so.
 18. **Alt tapped alone** reaches the focused app too: KWin knows it was a tap only at the release, so an app that shows mnemonics or focuses its own menu bar on Alt does that as well as the menu-bar pie opening.
 19. **The controller's stick on a list** (release 2 draft): only the D-pad scrolls; the stick needs a repeat rate while held (no document sets one).
+20. **A key for the status pie** (TP-15): keyboard-only users reach home with Meta but have no way to the status pie, an indicator pie or the Timepiece pie. No design document gives a key (design question, for the maintainer).
+21. **Meta closes an open pie** (version 11): decided 7 December 2026 (HS-18); the artbook's rule 1.11 does not say it yet.
 
 ## Interface needs
 
 - For tick-tock-notifications: `PieInputArea.listZoomRequested(int delta)` on an area with `overList` (store under zoom key `recall`); for a touch pinch call `touchPinch(change)` from a `PinchHandler` on the list.
 - For tick-tock-controls: an invokable `activationHeld(bool)` on the controller (`ControlHost`, forwarded by wrappers) is called by `PieInputArea`, whose `activateHeld` property says the same: true while the activate input is down on an open pie, a gamepad's A included, for the hub highlight.
-- The matrix data is a shared interface (format version 9). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
+- For tick-tock-pie-engine (IN-2): `PieController.pointerCancelled()`, clearing a press without choosing; `ControlHost` and home's wrapper forward it.
+- For tick-tock-home-search (HS-18, IN-1): the `pieInput` wrapper's `dismiss()` (or back until closed, which the area does without it) and an `input` property forwarded to the pie.
+- The matrix data is a shared interface (format version 11). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
 - From tick-tock-controls: `ControlHost.aim(angle, tilt)`, `pull(amount)` and `step2(delta)`, called by name; and (format 4) a `pullAimed` property, true while the open pie's aimed slice is an enabled pull slice, so the trigger can pull it.
 - For hosts that open a pie outside a `PieInputArea` (the Table's widget pie): `ModuleInfo.modeFor(input)` for the `mode` to pass, and `ModuleInfo.holdTiming(input)`.
 - For hosts that time a press and hold (tick-tock-context-pies' title bar hook, the Timepiece): read the row's timing from `PieInputArea.holdTiming(input)` or `Matrix::holdTiming`, or the `hold` object in the installed `desktop-release1.json`.
