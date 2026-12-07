@@ -24,6 +24,23 @@ Intent make(IntentKind kind, double x = 0, double y = 0)
     return i;
 }
 
+// The format version each name came in (IN-16): an older document may not
+// use a newer name, since a reader of its own version would refuse it.
+int sinceVersion(const std::string &name)
+{
+    static const std::map<std::string, int> since = {
+        // events
+        {"rotate", 2}, {"stick", 3}, {"trigger", 3}, {"gesture", 3}, {"drag", 7}, {"key-release", 8},
+        // intents
+        {"turn", 2}, {"twist", 2}, {"jump", 2}, {"pull", 3}, {"step2", 3}, {"overlay", 3}, {"summon-menu-bar", 6},
+        {"scroll-list", 7}, {"item-context", 9}, {"dismiss", 11},
+        // when
+        {"control", 2}, {"pull-slice", 4}, {"timepiece", 5}, {"list", 7},
+    };
+    const auto it = since.find(name);
+    return it == since.end() ? 1 : it->second;
+}
+
 std::string str(const QJsonValue &v)
 {
     return v.toString().toStdString();
@@ -93,7 +110,7 @@ MatrixReadResult readMatrix(const std::string &json)
     }
     static const std::vector<std::string> intents = {"summon-home", "summon-context", "aim",  "press", "release", "step",  "select", "back",
                                                      "zoom",        "quick-select",   "turn", "twist", "jump",    "pull",  "step2",  "overlay", "summon-menu-bar", "scroll-list", "item-context",
-                                                     "ignore"};
+                                                     "ignore",      "dismiss"};
     static const std::vector<std::string> events = {"move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold", "stick", "trigger", "gesture", "drag", "key-release"};
     Matrix m;
     m.release = top.value(QStringLiteral("release")).toInt();
@@ -122,6 +139,9 @@ MatrixReadResult readMatrix(const std::string &json)
                 r.errors.push_back(row.input + ": \"hold\" needs \"ms\" above 0 and a \"tolerance\" of 0 or more");
             }
             row.hold = h;
+            if (version < 4) {
+                r.errors.push_back(row.input + ": \"hold\" needs version 4");
+            }
         }
         for (const QJsonValue &bv : ro.value(QStringLiteral("bindings")).toArray()) {
             const QJsonObject bo = bv.toObject();
@@ -153,6 +173,14 @@ MatrixReadResult readMatrix(const std::string &json)
             }
             if (std::find(intents.begin(), intents.end(), b.intent) == intents.end()) {
                 r.errors.push_back(row.input + ": unknown intent \"" + b.intent + "\"");
+            }
+            for (const std::string &name : {b.event, b.intent, when}) {
+                if (sinceVersion(name) > version) {
+                    r.errors.push_back(row.input + ": \"" + name + "\" needs version " + std::to_string(sinceVersion(name)));
+                }
+            }
+            if (b.intent == "zoom" && b.when == When::List && version < 10) {
+                r.errors.push_back(row.input + ": zoom over a list needs version 10");
             }
             row.bindings.push_back(b);
         }
@@ -362,6 +390,8 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
             i.kind = IntentKind::Overlay;
         } else if (b.intent == "summon-menu-bar") {
             i.kind = IntentKind::SummonMenuBar;
+        } else if (b.intent == "dismiss") {
+            i.kind = IntentKind::Dismiss;
         } else if (b.intent == "item-context") {
             // Version 9: the host opens the aimed item's context (an app
             // slice's app-icon pie) or goes back. Keys have no position.

@@ -59,7 +59,11 @@ CONF
 cat >"$home/session.sh" <<'SESSION'
 #!/bin/sh
 h="$TT_HOME"; r="$h/result"
+# What this script starts is killed by PID: dash's $(jobs -p) is always empty.
+pids=""
+trap 'kill $pids 2>/dev/null' EXIT
 "$TT_STANDIN" "$h/calls.log" >"$h/standin.log" 2>&1 &
+pids="$pids $!"
 for i in $(seq 1 50); do
     dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.NameHasOwner \
         string:org.kde.plasmashell 2>/dev/null | grep -q 'boolean true' && break
@@ -69,19 +73,30 @@ sleep 1
 # Meta+F12 as a chord: Meta held while F12 (evdev 88) is tapped.
 "$TT_FAKE" keydown 125 sleep 60 key 88 sleep 60 keyup 125 sleep 1000
 echo "calls=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
-kill $(jobs -p) 2>/dev/null
 exit 0
 SESSION
 chmod +x "$home/session.sh"
 
+# Its own process group, killed whole at the end: nothing the session started
+# outlives the test, even when timeout ends it (IN-18).
 TT_HOME="$home" TT_FAKE="$FAKE" TT_STANDIN="$STANDIN" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
 QT_LOGGING_RULES="kwin_scripting.debug=true" \
-    timeout 90 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \
-    --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1
+    setsid timeout 90 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \
+    --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1 &
+group=$!
+wait $group
+# Anything of the session still running now leaked: the session script
+# and the stand-ins must end it themselves. Then the group goes, whatever.
+sleep 0.5
+left=$(command -v pgrep >/dev/null && pgrep -l -g "$group" | tr '\n' ' ')
+env kill -s KILL -- "-$group" 2>/dev/null
 
 echo "--- result"; cat "$home/result" 2>/dev/null
 ok=1
+if [ -n "$left" ]; then
+    echo "FAIL: left running after the session: $left"; ok=0
+fi
 grep -q '^calls=Summon "";$' "$home/result" 2>/dev/null || { echo "FAIL: the script did not call Summon(\"\") once"; ok=0; }
 if [ "$ok" = 1 ]; then
     echo "ok: the overlay gesture script loads in KWin and calls the Table's Summon(\"\")"

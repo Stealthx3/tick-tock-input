@@ -12,6 +12,9 @@
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QFile>
+#include <QTimer>
+
+#include <chrono>
 
 class ContextPiesStandIn : public QObject
 {
@@ -46,8 +49,17 @@ int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     if (argc < 2) {
-        qCritical("usage: ticktock-contextpies-standin <log file>");
+        qCritical("usage: ticktock-contextpies-standin <log file> [--active-pie]");
         return 2;
+    }
+    if (argc > 2 && qstrcmp(argv[2], "--active-pie") == 0) {
+        // Stands in for an open pie instead: its process owns the engine's
+        // one-pie name (tick-tock-pie-engine's ActivePie).
+        if (!QDBusConnection::sessionBus().registerService(QStringLiteral("org.ticktock.ActivePie"))) {
+            qCritical("ticktock-contextpies-standin: cannot take org.ticktock.ActivePie on the session bus");
+            return 1;
+        }
+        return app.exec();
     }
     ContextPiesStandIn standIn(QString::fromLocal8Bit(argv[1]));
     QDBusConnection bus = QDBusConnection::sessionBus();
@@ -56,6 +68,16 @@ int main(int argc, char **argv)
         qCritical("ticktock-contextpies-standin: cannot take org.ticktock.ContextPies on the session bus");
         return 1;
     }
+    // A stand-in never outlives its test (IN-18): it quits when the test's
+    // session bus goes away, and after two minutes in any case.
+    QTimer::singleShot(std::chrono::minutes(2), &app, &QCoreApplication::quit);
+    QTimer busGone;
+    QObject::connect(&busGone, &QTimer::timeout, &app, [] {
+        if (!QDBusConnection::sessionBus().isConnected()) {
+            QCoreApplication::quit();
+        }
+    });
+    busGone.start(std::chrono::seconds(1));
     return app.exec();
 }
 
