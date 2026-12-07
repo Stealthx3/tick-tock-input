@@ -156,6 +156,12 @@ protected:
     bool event(QEvent *event) override;
     void timerEvent(QTimerEvent *event) override;
     void itemChange(ItemChange change, const ItemChangeData &value) override;
+    void mouseUngrabEvent() override;
+    void touchUngrabEvent() override;
+
+private Q_SLOTS:
+    /// The controller's `open` changed: a pie that closed ends the strokes on it.
+    void controllerOpenChanged();
 
 private:
     void loadMatrix();
@@ -171,6 +177,11 @@ private:
     /// Publishes the router's activateHeld when it changed.
     void updateActivateHeld();
     void dropActivate();
+    /// The releases of the strokes in progress will not come here, or no
+    /// longer belong to the pie they began on: forget them (the hold timer,
+    /// two fingers, pinch leftovers, the router's held presses). `inputs`
+    /// empty: every input's.
+    void cancelStrokes(const QStringList &inputs = {});
     /// Returns how many intents the event gave.
     std::size_t route(const ticktock::input::RawEvent &raw);
     void apply(const ticktock::input::Intent &intent);
@@ -183,6 +194,8 @@ private:
     bool movedTo(QPointF p);
 
     QPointer<QObject> m_controller;
+    QMetaObject::Connection m_openWatch; ///< To the controller's `open` notify signal.
+    bool m_controllerOpen = false; ///< `open` as last seen.
     QString m_matrixPath;
     QStringList m_extraMatrixPaths;
     void applySettings();
@@ -202,6 +215,8 @@ private:
     qreal m_pinch = 0; ///< Pinch steps not yet turned into a zoom notch.
     // Two fingers on a touch screen: a twist and a pinch.
     bool m_multiTouch = false; ///< Two fingers came down: the single-finger stroke is over.
+    int m_touchesDown = 0; ///< Fingers down, as the last touch event here said.
+    bool m_touchLifted = false; ///< The last touch event here lifted a finger (Qt Quick then ungrabs it).
     qreal m_touchAngle = 0;
     qreal m_touchDistance = 0;
     qreal m_touchPinch = 0;

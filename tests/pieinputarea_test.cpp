@@ -85,6 +85,23 @@ public:
     }
 };
 
+// A controller whose `open` notifies, as PieController's and ControlHost's do.
+class MockNotifyingController : public MockPointerController
+{
+    Q_OBJECT
+    Q_PROPERTY(bool open MEMBER open NOTIFY openChanged)
+
+public:
+    void setOpen(bool o)
+    {
+        open = o;
+        Q_EMIT openChanged();
+    }
+
+Q_SIGNALS:
+    void openChanged();
+};
+
 // A controller that knows what is aimed (version 9: the host's itemContext).
 class MockItemContextController : public MockController
 {
@@ -567,6 +584,79 @@ private Q_SLOTS:
         QVERIFY(other);
         key(other.get(), Qt::Key_Menu);
         QCOMPARE(plain.calls, QStringList({QStringLiteral("back")}));
+    }
+
+    void strokesEndWithTheAreaOrThePie()
+    {
+        // IN-3 and IN-15: a surface hidden or disabled mid-stroke, or a pie
+        // that closes another way, leaves no hold, two fingers, held summon
+        // or held activate behind.
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockNotifyingController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QSignalSpy summon(area.get(), SIGNAL(summonRequested(QString, qreal, qreal, bool, int)));
+
+        // Two fingers, then the area hides before they lift: the next
+        // one-finger stroke is a stroke again.
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50)).press(1, QPoint(120, 50));
+        QTest::touchEvent(&window, screen.get()).move(0, QPoint(40, 50)).move(1, QPoint(130, 50));
+        area->setVisible(false);
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(40, 50)).release(1, QPoint(130, 50));
+        area->setVisible(true);
+        pie.calls.clear();
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(60, 60));
+        QTest::touchEvent(&window, screen.get()).move(0, QPoint(140, 60));
+        QTest::qWait(50); // Qt Quick compresses touch moves to the next frame
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(140, 60));
+        const QStringList strokes = pie.calls.filter(QRegularExpression(QStringLiteral("^pointer(Pressed|Released)")));
+        QCOMPARE(strokes, QStringList({QStringLiteral("pointerPressed 60 60"), QStringLiteral("pointerReleased 140 60")}));
+
+        // A touch on the closed pie, the area hidden before the hold is
+        // reached: nothing is summoned.
+        pie.open = false;
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50));
+        QTest::qWait(100);
+        area->setEnabled(false);
+        QTest::qWait(650);
+        QCOMPARE(summon.count(), 0);
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(50, 50));
+        area->setEnabled(true);
+
+        // A right press summoned held; the area hid before its release. Later,
+        // on an open pie, a right click is the item's context, not a choice.
+        QTest::mousePress(&window, Qt::RightButton, Qt::NoModifier, QPoint(50, 50));
+        QCOMPARE(summon.count(), 1);
+        area->setVisible(false);
+        area->setVisible(true);
+        pie.open = true;
+        pie.calls.clear();
+        QTest::mouseRelease(&window, Qt::RightButton, Qt::NoModifier, QPoint(50, 50)); // its release after the hide: the summon is forgotten
+        QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier, QPoint(130, 50));
+        QVERIFY2(!pie.calls.join(u';').contains(QStringLiteral("pointerReleased")), qPrintable(pie.calls.join(u';')));
+        QVERIFY(pie.calls.contains(QStringLiteral("back")));
+
+        // Enter held when the pie closes another way: the hub is told, and the
+        // release chooses nothing on the next pie (the pie navigation rule).
+        key(area.get(), Qt::Key_Return);
+        QVERIFY(area->property("activateHeld").toBool());
+        QVERIFY(pie.isHeld);
+        pie.setOpen(false);
+        QVERIFY(!area->property("activateHeld").toBool());
+        QVERIFY(!pie.isHeld);
+        pie.setOpen(true);
+        pie.calls.clear();
+        QKeyEvent up(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier);
+        QCoreApplication::sendEvent(area.get(), &up);
+        QVERIFY(!pie.calls.contains(QStringLiteral("select")));
+        area->setParentItem(nullptr);
     }
 
     void zoomSettingsFromTicktockrc()
