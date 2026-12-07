@@ -13,6 +13,9 @@
 // org.ticktock.ContextPies.ShowMenuBar(s window, i x, i y) -> b, with KWin's
 // internalId of the window and the pointer in global logical coordinates.
 // A window that exports no menu bar keeps Alt as its own: no call.
+// With a Tick-Tock pie open (its process owns org.ticktock.ActivePie, the
+// engine's one-pie rule) Alt opens nothing over it (IN-6): KWin may still call
+// the app under a layer-shell pie the active window.
 
 function exportsMenuBar(w) {
     return w.hasApplicationMenu;
@@ -24,6 +27,13 @@ registerShortcut("tick-tock-menubar-pie", "Tick-Tock: open the menu bar pie", "A
         return;
     }
     const p = workspace.cursorPos;
-    callDBus("org.ticktock.ContextPies", "/ContextPies", "org.ticktock.ContextPies", "ShowMenuBar",
-             w.internalId.toString(), Math.round(p.x), Math.round(p.y));
+    const window = w.internalId.toString();
+    callDBus("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", "org.ticktock.ActivePie",
+             function (pieOpen) {
+                 if (pieOpen === true) {
+                     return;
+                 }
+                 callDBus("org.ticktock.ContextPies", "/ContextPies", "org.ticktock.ContextPies", "ShowMenuBar",
+                          window, Math.round(p.x), Math.round(p.y));
+             });
 });

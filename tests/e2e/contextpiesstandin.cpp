@@ -49,8 +49,17 @@ int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     if (argc < 2) {
-        qCritical("usage: ticktock-contextpies-standin <log file>");
+        qCritical("usage: ticktock-contextpies-standin <log file> [--active-pie]");
         return 2;
+    }
+    if (argc > 2 && qstrcmp(argv[2], "--active-pie") == 0) {
+        // Stands in for an open pie instead: its process owns the engine's
+        // one-pie name (tick-tock-pie-engine's ActivePie).
+        if (!QDBusConnection::sessionBus().registerService(QStringLiteral("org.ticktock.ActivePie"))) {
+            qCritical("ticktock-contextpies-standin: cannot take org.ticktock.ActivePie on the session bus");
+            return 1;
+        }
+        return app.exec();
     }
     ContextPiesStandIn standIn(QString::fromLocal8Bit(argv[1]));
     QDBusConnection bus = QDBusConnection::sessionBus();
