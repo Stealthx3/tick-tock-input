@@ -156,6 +156,7 @@ protected:
     bool event(QEvent *event) override;
     void timerEvent(QTimerEvent *event) override;
     void itemChange(ItemChange change, const ItemChangeData &value) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void loadMatrix();
@@ -179,12 +180,21 @@ private:
     /// The key as the matrix's keyboard row names it ("Ctrl++", "Enter").
     static QString keyControl(const QKeyEvent *event);
     void notePointer(QPointF p);
+    /// A pen's tablet event over this area (IN-19): Qt Quick gives tablet
+    /// events only to pointer handlers, so the area takes them from its
+    /// window. Returns whether the event is held.
+    bool penEvent(QTabletEvent *event);
+    /// The input a hover came from. Qt Quick makes hover from its own idea of
+    /// the mouse, so after the touchpad a hover still counts as the touchpad.
+    QString hoverDevice(const QHoverEvent *event) const;
     /// Whether a pointer report at `p` is motion: false when the pointer is
     /// where it last was (Qt Quick re-sends hover events at a still pointer
     /// whenever the scene changes under it).
     bool movedTo(QPointF p);
 
     QPointer<QObject> m_controller;
+    QPointer<QQuickWindow> m_penWindow; ///< The window whose tablet events are watched.
+    bool m_penDown = false; ///< A pen press here is not let go yet: its moves and release are this area's.
     QString m_matrixPath;
     QStringList m_extraMatrixPaths;
     void applySettings();

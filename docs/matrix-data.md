@@ -89,7 +89,8 @@ These are marked in `desktop-release1.json` and listed in `docs/status.md`:
 - **Quick-selects:** any Ctrl, Alt or Meta combination is offered to the open pie's slices; which modifier carries what is an open point of the matrix.
 - **Ctrl and =** zooms in like Ctrl and plus (interpretation: plus needs Shift on many layouts).
 - **Zoom on the bare Timepiece** (version 5; the maintainer's decision of 1 December 2026, which extends rule 1.15 beyond an open pie): Ctrl and the wheel (mouse), a pinch (touchpad, touch screen), and Ctrl with plus, = or minus while the Timepiece has the keyboard focus. The pen has no zoom in release 1, neither on a pie nor on the clock (the maintainer's decision of 1 December 2026). How far one notch grows the clock, and its limits, are the Timepiece's.
-- **Mouse and touchpad** cannot be told apart by a Wayland client (both arrive as the same pointer); the host reports pointer input as `mouse` unless the event carries a touchpad gesture. Both rows use node chains, so the pie behaves the same.
+- **Mouse and touchpad** cannot be told apart by a Wayland client (both arrive as the same pointer); the host reports pointer input as `mouse` unless the event carries a touchpad gesture. Both rows use node chains, so the pie behaves the same. Qt Quick makes hover from its own mouse, so once the touchpad is the active input `PieInputArea` keeps hover on the touchpad's row until a press, a wheel or a key from the mouse. Ctrl and a two-finger scroll zoom an open pie and the bare Timepiece as Ctrl and the wheel do (interpretation; it also covers a pointer the compositor reports as a touchpad, such as a virtual or remote one).
+- **The pen** arrives as tablet events, which Qt Quick gives only to pointer handlers: `PieInputArea` takes those over it from its window (the tip as `tip`, QtWayland's barrel buttons, middle and right, as `barrel`). A pen hovering a surface with no pie open is not held.
 
 ## Changes
 
