@@ -281,6 +281,15 @@ void PieInputArea::dropActivate()
     updateActivateHeld();
 }
 
+void PieInputArea::cancelPointer()
+{
+    // IN-2: without it the engine stays "held" (its pull slice follows the
+    // pointer with no button down) until the next release.
+    if (controllerHas("pointerCancelled()")) {
+        QMetaObject::invokeMethod(m_controller, "pointerCancelled");
+    }
+}
+
 std::size_t PieInputArea::route(const RawEvent &raw)
 {
     if (!m_router) {
@@ -612,6 +621,8 @@ void PieInputArea::touchEvent(QTouchEvent *e)
                 // A control's own drag ends here; a pie's stroke is dropped
                 // instead, since releasing it would choose a slice.
                 route({"touch-screen", "release", "", a.x(), a.y(), 0});
+            } else if (pieOpen()) {
+                cancelPointer();
             }
         } else {
             qreal turn = angle - m_touchAngle;
@@ -668,6 +679,7 @@ void PieInputArea::touchEvent(QTouchEvent *e)
             // Held still on an open pie and lifted where it was: the hold
             // cancels, and its release chooses nothing.
             m_holdArmed = false;
+            cancelPointer();
             route({"touch-screen", "hold", "", m_touchStart.x(), m_touchStart.y(), 0});
             break;
         }

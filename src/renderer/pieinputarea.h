@@ -171,6 +171,9 @@ private:
     /// Publishes the router's activateHeld when it changed.
     void updateActivateHeld();
     void dropActivate();
+    /// The engine's press will get no release (a touch hold lifted, a second
+    /// finger): PieController.pointerCancelled() clears it without choosing.
+    void cancelPointer();
     /// Returns how many intents the event gave.
     std::size_t route(const ticktock::input::RawEvent &raw);
     void apply(const ticktock::input::Intent &intent);
