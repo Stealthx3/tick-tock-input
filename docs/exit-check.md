@@ -77,7 +77,7 @@ In the Tick-Tock session. "Pie" is any pie (home on Meta, a context pie on a two
 10. Four-finger pinch out, anywhere → the widget overlay opens; again → it closes (needs `tick-tock-overlay-gesture` enabled in the session).
 11. Recall (notification list) open: two-finger scroll → the list moves smoothly by pixels, the same direction as the wheel; Up/Down keys move a row; Home/End go to newest/oldest; Esc closes recall.
 12. Check whether Tick-Tock treats the pad as "touchpad" or "mouse" (open point 6): run a Tick-Tock app with `QT_LOGGING_RULES="org.ticktock.input.debug=true"` and look for `touchpad` or `mouse` on the routed-event lines. Either is fine today (both rows behave the same); note which.
-13. Three-finger click (and three-finger tap, if tapping is on) on a window's title bar → the window pie opens. A mouse middle click on a title bar does the same. Three- and four-finger swipes still do what KWin did.
+13. Three-finger click (and three-finger tap, if tapping is on) on a window's title bar → the window pie opens. A mouse middle click on a title bar does the same. Three- and four-finger swipes still do what KWin did. First note the touchpad's click method (System Settings → Touchpad): libinput makes a three-finger *click* a middle click only with the "clickfinger" method, which the Tick-Tock session sets (the maintainer's decision of 7 December 2026, tick-tock-shell); with "button areas" a three-finger click is a left click and the step fails whatever the code does.
 
 ### Keyboard (with the touchpad session)
 

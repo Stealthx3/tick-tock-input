@@ -777,6 +777,23 @@ void PieInputArea::timerEvent(QTimerEvent *e)
     QQuickItem::timerEvent(e);
 }
 
+QString PieInputArea::keyControl(const QKeyEvent *e)
+{
+    // The matrix names a key as it reads, the same on the keypad as on the
+    // main block: keypad Enter is "Enter", keypad Up (NumLock off) "Up",
+    // keypad plus "+". So the keypad modifier is dropped.
+    Qt::KeyboardModifiers mods = e->modifiers() & ~Qt::KeypadModifier;
+    // A symbol that takes Shift to type (plus on a US layout is Shift+=) is
+    // that symbol: Shift is how it was typed, not part of the combination.
+    // Letters, digits, space and the named keys (Shift+F10, Shift+Tab) keep it.
+    const int key = e->key();
+    const bool symbol = key > Qt::Key_Space && key <= Qt::Key_AsciiTilde && !(key >= Qt::Key_0 && key <= Qt::Key_9) && !(key >= Qt::Key_A && key <= Qt::Key_Z);
+    if (symbol) {
+        mods &= ~Qt::ShiftModifier;
+    }
+    return QKeySequence(QKeyCombination(mods, Qt::Key(key))).toString(QKeySequence::PortableText);
+}
+
 void PieInputArea::keyPressEvent(QKeyEvent *e)
 {
     if (e->isAutoRepeat() && e->key() != Qt::Key_Left && e->key() != Qt::Key_Right && e->key() != Qt::Key_Up && e->key() != Qt::Key_Down) {
@@ -796,7 +813,7 @@ void PieInputArea::keyPressEvent(QKeyEvent *e)
     default:
         break;
     }
-    const QString control = QKeySequence(e->keyCombination()).toString(QKeySequence::PortableText);
+    const QString control = keyControl(e);
     const bool open = pieOpen();
     if (route({"keyboard", "key", control.toStdString(), 0, 0, 0}) == 0 && !open) {
         e->ignore(); // No pie holds it: a key with no binding goes on (Esc to a list's own handler).
@@ -812,7 +829,7 @@ void PieInputArea::keyReleaseEvent(QKeyEvent *e)
         return;
     }
     // Version 8: Enter chooses as it is let go (the pie navigation rule).
-    const QString control = QKeySequence(e->keyCombination()).toString(QKeySequence::PortableText);
+    const QString control = keyControl(e);
     const bool open = pieOpen();
     if (route({"keyboard", "key-release", control.toStdString(), 0, 0, 0}) == 0 && !open) {
         e->ignore();
