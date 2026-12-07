@@ -102,8 +102,13 @@ QML
 #!/bin/sh
 export QT_QPA_PLATFORM=wayland
 h="$TT_HOME"; r="$h/result"
+# What this script starts is killed by PID: dash's $(jobs -p) is always empty.
+pids=""
+trap 'kill $pids 2>/dev/null' EXIT
 "$TT_STANDIN" "$h/calls.log" >"$h/standin.log" 2>&1 &
+pids="$pids $!"
 "$TT_TESTWIN" Alpha "$h/windows.log" >"$h/alpha.log" 2>&1 &
+pids="$pids $!"
 for i in $(seq 1 50); do
     dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.NameHasOwner \
         string:org.ticktock.ContextPies 2>/dev/null | grep -q 'boolean true' && grep -q 'Alpha active' "$h/windows.log" 2>/dev/null && break
@@ -128,7 +133,6 @@ else
     echo "kwin_alive=0" >>"$r"
 fi
 echo "done=1" >>"$r"
-kill $(jobs -p) 2>/dev/null
 exit 0
 SESSION
     chmod +x "$home/session.sh"
@@ -139,8 +143,11 @@ SESSION
     TT_HOME="$home" TT_FAKE="$FAKE" TT_TESTWIN="$TESTWIN" TT_STANDIN="$STANDIN" \
     XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
     QT_LOGGING_RULES="kwin_scripting.debug=true;kwin_tabbox.debug=true;qml.debug=true;js.debug=true" QT_FORCE_STDERR_LOGGING=1 QT_QUICK_BACKEND=software \
-        timeout 90 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \
-        --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1
+        setsid timeout 90 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \
+        --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1 &
+    # Its own process group (IN-18): killed whole once the session is read.
+    group=$!
+    wait $group
     echo "kwin exit status $?" >"$home/kwin.status"
     # If KWin went away early, the session script may still be finishing:
     # read the result only once it is done (or plainly never will be).
@@ -148,7 +155,13 @@ SESSION
         grep -q '^done=1$' "$home/result" 2>/dev/null && break
         sleep 0.2
     done
+    # Anything of the session still running now leaked: the session script
+    # and the stand-ins must end it themselves. Then the group goes, whatever.
+    sleep 0.5
+    left=$(command -v pgrep >/dev/null && pgrep -l -g "$group" | tr '\n' ' ')
+    env kill -s KILL -- "-$group" 2>/dev/null
     echo "--- $1 ($(cat "$home/kwin.status"))"; cat "$home/result" 2>/dev/null
+    [ -n "$left" ] && echo "left=$left" >>"$home/result"
 }
 
 run plain
@@ -159,6 +172,7 @@ for s in plain menu; do
     grep -q '^done=1$' "$top/$s/result" 2>/dev/null || { echo "FAIL: the $s session did not finish (KWin went away early?)"; ok=0; }
     grep -q '^kwin_alive=1$' "$top/$s/result" 2>/dev/null || { echo "FAIL: KWin was gone by the end of the $s session (the chord checks mean nothing then)"; ok=0; }
 done
+grep -h '^left=' "$top/plain/result" "$top/menu/result" 2>/dev/null | grep -q . && { echo "FAIL: left running after a session: $(grep -h '^left=' "$top/plain/result" "$top/menu/result")"; ok=0; }
 grep -q 'tick-tock-test-switcher shown' "$top/plain/kwin.log" 2>/dev/null || { echo "FAIL: Alt+Tab did not show the window switcher (plain)"; ok=0; }
 grep -q '^alpha=[1-9]' "$top/plain/result" 2>/dev/null || { echo "FAIL: the test window never became active (plain)"; ok=0; }
 grep -q '^after_tap=$' "$top/plain/result" 2>/dev/null || { echo "FAIL: Alt over a window with no exported menu bar called the host"; ok=0; }
