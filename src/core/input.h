@@ -181,6 +181,11 @@ public:
     {
         m_activate.clear();
     }
+    /// The releases of `input`'s held presses will not come, or no longer
+    /// belong to the pie they were made on (the surface hid or lost its grab,
+    /// the pie closed): forget its held summon, its presses made while open
+    /// and its held activate. An empty `input` forgets every input's.
+    void cancelStroke(const std::string &input = {});
 
     const std::string &activeInput() const
     {
