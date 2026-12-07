@@ -230,6 +230,16 @@ int PieInputArea::touchHoldMs() const
     return h ? h->ms : fallbackHoldMs;
 }
 
+qint64 PieInputArea::touchHeldFor(const QTouchEvent *end) const
+{
+    // The events' timestamps (the compositor's milliseconds); a source that
+    // sets none falls back to the time between handling the two.
+    if (m_touchBeginTime != 0 && end->timestamp() >= m_touchBeginTime) {
+        return qint64(end->timestamp() - m_touchBeginTime);
+    }
+    return m_touchClock.isValid() ? m_touchClock.elapsed() : 0;
+}
+
 qreal PieInputArea::touchHoldTolerance() const
 {
     const HoldTiming *h = m_router ? m_router->matrix().holdTiming("touch-screen") : nullptr;
@@ -700,6 +710,7 @@ void PieInputArea::touchEvent(QTouchEvent *e)
         if (!m_multiTouch) {
             m_multiTouch = true;
             m_holdTimer.stop();
+            m_holdArmed = false;
             m_touchPinch = 0;
             dropActivate();
             if (controlActive()) {
@@ -741,7 +752,10 @@ void PieInputArea::touchEvent(QTouchEvent *e)
             loadMatrix(); // for the row's hold timing
         }
         m_touchStart = p;
-        m_holdArmed = false;
+        m_touchBeginTime = e->timestamp();
+        m_touchClock.start();
+        m_holdArmed = true;
+        m_holdSummoned = false;
         m_holdTimer.start(touchHoldMs(), this);
         notePointer(p);
         route({"touch-screen", "press", "", p.x(), p.y(), 0});
@@ -756,17 +770,27 @@ void PieInputArea::touchEvent(QTouchEvent *e)
         route({"touch-screen", "move", "", p.x(), p.y(), 0});
         break;
     case QEvent::TouchEnd:
-    case QEvent::TouchCancel:
+    case QEvent::TouchCancel: {
         m_holdTimer.stop();
-        if (m_holdArmed) {
+        // Whether it was a hold is judged by the events' own times, not by
+        // when they were handled: on a busy machine the timer can come
+        // before a quick tap's lift, or after a hold's (SH-C3).
+        const bool held = m_holdArmed && !m_holdSummoned && touchHeldFor(e) >= touchHoldMs();
+        m_holdArmed = false;
+        if (held && pieOpen()) {
             // Held still on an open pie and lifted where it was: the hold
             // cancels, and its release chooses nothing.
-            m_holdArmed = false;
             route({"touch-screen", "hold", "", m_touchStart.x(), m_touchStart.y(), 0});
             break;
         }
+        if (held && e->type() == QEvent::TouchEnd) {
+            // Held long enough with no pie open, but the timer had not come
+            // yet: the hold summons now, and this is its release.
+            route({"touch-screen", "hold", "", m_touchStart.x(), m_touchStart.y(), 0});
+        }
         route({"touch-screen", "release", "", p.x(), p.y(), 0});
         break;
+    }
     default:
         break;
     }
@@ -777,12 +801,14 @@ void PieInputArea::timerEvent(QTimerEvent *e)
 {
     if (e->timerId() == m_holdTimer.timerId()) {
         m_holdTimer.stop();
-        if (pieOpen()) {
+        if (pieOpen() || !m_holdArmed) {
             // On an open pie a hold only counts once it is lifted without
-            // moving (TouchEnd); one that moves on is the hold path's stroke.
-            m_holdArmed = true;
+            // moving (TouchEnd, by the events' times); one that moves on is
+            // the hold path's stroke.
             return;
         }
+        // No pie open: the hold summons while the finger is still down.
+        m_holdSummoned = true;
         route({"touch-screen", "hold", "", m_touchStart.x(), m_touchStart.y(), 0});
         return;
     }

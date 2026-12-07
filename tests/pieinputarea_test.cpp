@@ -531,6 +531,51 @@ private Q_SLOTS:
         area->setParentItem(nullptr);
     }
 
+    void touchHoldByTheEventsTimes()
+    {
+        // SH-C3: on a busy machine the events come late, together. A hold is
+        // judged by their own times, not by when the timer fires: a quick tap
+        // handled after the timer is still a tap, and a hold whose lift came
+        // before the timer is still a hold.
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        MockPointerController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        QSignalSpy summon(area.get(), SIGNAL(summonRequested(QString, qreal, qreal, bool, int)));
+        const auto touch = [&](QEvent::Type type, QEventPoint::State state, quint64 at) {
+            QTouchEvent e(type, screen.get(), Qt::NoModifier, {QEventPoint(0, state, QPointF(50, 50), QPointF(50, 50))});
+            e.setTimestamp(at);
+            QCoreApplication::sendEvent(area.get(), &e);
+        };
+        const auto released = [&] {
+            return !pie.calls.filter(QRegularExpression(QStringLiteral("^pointerReleased"))).isEmpty();
+        };
+
+        // A tap of 100 ms on an open pie, its lift handled after the 500 ms timer.
+        touch(QEvent::TouchBegin, QEventPoint::Pressed, 10000);
+        QTest::qWait(650);
+        touch(QEvent::TouchEnd, QEventPoint::Released, 10100);
+        QVERIFY2(released(), qPrintable(pie.calls.join(u';')));
+        QVERIFY(!pie.calls.contains(QStringLiteral("back")));
+
+        // A still hold of 600 ms on an open pie, both handled before the timer.
+        pie.calls.clear();
+        touch(QEvent::TouchBegin, QEventPoint::Pressed, 20000);
+        touch(QEvent::TouchEnd, QEventPoint::Released, 20600);
+        QVERIFY2(pie.calls.contains(QStringLiteral("back")), qPrintable(pie.calls.join(u';')));
+        QVERIFY(!released());
+
+        // The same with no pie open: the hold summons, held, then lets go.
+        pie.open = false;
+        touch(QEvent::TouchBegin, QEventPoint::Pressed, 30000);
+        touch(QEvent::TouchEnd, QEventPoint::Released, 30600);
+        QCOMPARE(summon.count(), 1);
+        QCOMPARE(summon.at(0).at(0).toString(), QStringLiteral("context"));
+        QTest::qWait(650); // the timer, stopped at the lift, summons nothing more
+        QCOMPARE(summon.count(), 1);
+    }
+
     void touchHoldSummonsAndChoosesOnRelease()
     {
         // The maintainer's answer to the pie navigation rule: holding the
