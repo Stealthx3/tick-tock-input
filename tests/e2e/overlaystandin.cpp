@@ -12,6 +12,9 @@
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QFile>
+#include <QTimer>
+
+#include <chrono>
 
 class OverlayStandIn : public QObject
 {
@@ -63,6 +66,16 @@ int main(int argc, char **argv)
         qCritical("ticktock-overlay-standin: cannot take org.kde.plasmashell on the session bus");
         return 1;
     }
+    // A stand-in never outlives its test (IN-18): it quits when the test's
+    // session bus goes away, and after two minutes in any case.
+    QTimer::singleShot(std::chrono::minutes(2), &app, &QCoreApplication::quit);
+    QTimer busGone;
+    QObject::connect(&busGone, &QTimer::timeout, &app, [] {
+        if (!QDBusConnection::sessionBus().isConnected()) {
+            QCoreApplication::quit();
+        }
+    });
+    busGone.start(std::chrono::seconds(1));
     return app.exec();
 }
 
