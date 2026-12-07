@@ -210,6 +210,21 @@ PieMode InputRouter::activeMode() const
     return row ? row->mode : PieMode::NodeChain;
 }
 
+void InputRouter::cancelStroke(const std::string &input)
+{
+    const std::string prefix = input + ":";
+    const auto of = [&](const std::string &key) {
+        return input.empty() || key.compare(0, prefix.size(), prefix) == 0;
+    };
+    if (of(m_heldSummon)) {
+        m_heldSummon.clear();
+    }
+    if (of(m_activate)) {
+        m_activate.clear();
+    }
+    std::erase_if(m_pressedWhileOpen, of);
+}
+
 std::vector<Intent> InputRouter::handle(const RawEvent &e, bool pieOpen, bool controlActive)
 {
     return handle(e, PieState{pieOpen, controlActive, false});
@@ -263,6 +278,9 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
             out.push_back(make(IntentKind::Release, e.x, e.y));
         }
         return out;
+    }
+    if (e.event == "press" && key == m_heldSummon) {
+        m_heldSummon.clear(); // pressed again: the summoning press's release was lost
     }
 
     // Version 8, the pie navigation rule: activating on a release (Enter, a
