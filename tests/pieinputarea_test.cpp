@@ -639,8 +639,14 @@ private Q_SLOTS:
         QCOMPARE(pie.calls, QStringList({QStringLiteral("pointerMoved 120 50"), QStringLiteral("pointerPressed 120 50"),
                                          QStringLiteral("pointerReleased 120 50"), QStringLiteral("back")}));
         // A pen hovering a closed surface is not held: what lies below keeps it.
+        // Asked of the area's filter itself, since the window's own delivery
+        // goes on to accept the hover afterwards.
         pie.open = false;
-        QVERIFY(!tablet(QEvent::TabletMove, QPoint(60, 60), Qt::NoButton, Qt::NoButton));
+        {
+            QTabletEvent hover(QEvent::TabletMove, &pen, QPointF(60, 60), window.mapToGlobal(QPointF(60, 60)), 0, 0, 0, 0, 0, 0, Qt::NoModifier,
+                               Qt::NoButton, Qt::NoButton);
+            QVERIFY(!static_cast<QObject *>(area.get())->eventFilter(&window, &hover));
+        }
         pie.open = true;
 
         // IN-20: after the touchpad, a hover (Qt Quick's mouse) stays the
