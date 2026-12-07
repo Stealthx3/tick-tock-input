@@ -18,6 +18,7 @@ tick-tock-input has no interface of its own: no window, item or text to give an 
 | Select | Enter or keypad Enter, as it is let go (a tap, or hold, step and let go) | router `activateOnRelease` |
 | Item context | Menu or Shift+F10 on an open pie | router `itemContext` |
 | Back, then close | Esc | router `table` |
+| Close the whole pie | tap Meta with a pie open (version 11) | router `everyRowGoesHomeWithMeta`, area `metaClosesAnOpenPie` |
 | Quick-select | Ctrl, Alt or Meta with a key | router `table` |
 | Zoom | Ctrl with plus, = or minus | router `table` |
 | Open control (dial, reel) | Up and Down step, Page Up and Page Down jump, Left and Right the second axis | router `table` |
