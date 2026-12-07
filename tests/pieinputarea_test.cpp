@@ -169,6 +169,32 @@ public:
     }
 };
 
+// tick-tock-controls' ControlHost as the input layer sees it: no `input` of
+// its own, and the pie it passes input on to.
+// A host's QML wrapper: neither an `input` nor a `pie`.
+class MockBareController : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool open MEMBER open)
+
+public:
+    bool open = true;
+    QStringList calls;
+    Q_INVOKABLE void step(int delta)
+    {
+        calls << QStringLiteral("step %1").arg(delta);
+    }
+};
+
+class MockHostWithPie : public MockBareController
+{
+    Q_OBJECT
+    Q_PROPERTY(QObject *pie MEMBER pie)
+
+public:
+    QObject *pie = nullptr;
+};
+
 class PieInputAreaTest : public QObject
 {
     Q_OBJECT
@@ -662,6 +688,29 @@ private Q_SLOTS:
         QVERIFY(other);
         key(other.get(), Qt::Key_Menu);
         QCOMPARE(plain.calls, QStringList({QStringLiteral("back")}));
+    }
+
+    void inputReachesThePie()
+    {
+        // IN-1: the engine's hint ("Press Enter to flip") needs the input in
+        // use. Through a ControlHost it reaches the host's pie.
+        MockController pie;
+        MockHostWithPie host;
+        host.pie = &pie;
+        auto area = makeArea(&host);
+        QVERIFY(area);
+        key(area.get(), Qt::Key_Right);
+        QCOMPARE(pie.input, QStringLiteral("keyboard"));
+        QCOMPARE(host.calls, QStringList({QStringLiteral("step 1")}));
+
+        // IN-12: a controller with neither gets no dynamic property.
+        MockBareController bare;
+        auto other = makeArea(&bare);
+        QVERIFY(other);
+        key(other.get(), Qt::Key_Right);
+        QCOMPARE(bare.calls, QStringList({QStringLiteral("step 1")}));
+        QVERIFY(bare.dynamicPropertyNames().isEmpty());
+        QVERIFY(host.dynamicPropertyNames().isEmpty());
     }
 
     void strokesEndWithTheAreaOrThePie()
