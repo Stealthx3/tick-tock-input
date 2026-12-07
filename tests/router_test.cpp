@@ -157,6 +157,16 @@ private Q_SLOTS:
         QCOMPARE(kinds(out), QStringLiteral("ItemContext")); // a later right-click: the aimed item's context, else Back (version 9)
     }
 
+    void scrollZoomLeftoversStayWithTheirTarget()
+    {
+        // IN-8: half a notch zoomed on the clock is not the pie's.
+        InputRouter r(desktop());
+        const PieState clock{false, false, false, true};
+        QVERIFY(r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 0.6), clock).empty());
+        QVERIFY(r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 0.6), PieState{true}).empty());
+        QCOMPARE(kinds(r.handle(ev("mouse", "scroll", "Ctrl", 0, 0, 0.6), PieState{true})), QStringLiteral("Zoom"));
+    }
+
     void lostReleasesAreForgotten()
     {
         // IN-3: a held summon whose release was lost is forgotten when the
