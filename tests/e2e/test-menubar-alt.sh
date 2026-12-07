@@ -119,6 +119,18 @@ echo "after_tap=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
 echo "after_alt_tab=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
 "$TT_FAKE" keydown 56 sleep 60 key 33 sleep 60 keyup 56 sleep 800
 echo "after_chords=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
+# A Tick-Tock pie open (its process owns org.ticktock.ActivePie): Alt tapped
+# alone opens no menu-bar pie over it (IN-6).
+"$TT_STANDIN" "$h/pie.log" --active-pie >"$h/pie-standin.log" 2>&1 &
+piepid=$!
+for i in $(seq 1 25); do
+    dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.NameHasOwner \
+        string:org.ticktock.ActivePie 2>/dev/null | grep -q 'boolean true' && break
+    sleep 0.2
+done
+"$TT_FAKE" move 300 200 sleep 100 keydown 56 sleep 60 keyup 56 sleep 800
+kill $piepid 2>/dev/null
+echo "over_pie=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
 echo "alpha=$(grep -c 'Alpha active' "$h/windows.log" 2>/dev/null)" >>"$r"
 # KWin must still be there at the end: a compositor that went away during the
 # chords makes their line meaningless.
@@ -165,6 +177,7 @@ grep -q '^after_tap=$' "$top/plain/result" 2>/dev/null || { echo "FAIL: Alt over
 grep -q '^after_tap=ShowMenuBar window 300,200;$' "$top/menu/result" 2>/dev/null || { echo "FAIL: Alt tapped alone did not call ShowMenuBar(window, 300, 200) once"; ok=0; }
 grep -q '^after_chords=ShowMenuBar window 300,200;$' "$top/menu/result" 2>/dev/null \
     || { grep -q '^after_chords=' "$top/menu/result" 2>/dev/null && echo "FAIL: Alt+Tab or Alt+F called ShowMenuBar" || echo "FAIL: no result after the chords (menu)"; ok=0; }
+grep -q '^over_pie=ShowMenuBar window 300,200;$' "$top/menu/result" 2>/dev/null || { echo "FAIL: Alt over an open Tick-Tock pie called ShowMenuBar again"; ok=0; }
 if [ "$ok" = 1 ]; then
     echo "ok: Alt tapped alone calls the menu-bar pie for a window that exports its menu bar, and only then"
     exit 0
