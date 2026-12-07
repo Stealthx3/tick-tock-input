@@ -171,8 +171,10 @@ private:
     /// Publishes the router's activateHeld when it changed.
     void updateActivateHeld();
     void dropActivate();
-    /// Returns how many intents the event gave.
-    std::size_t route(const ticktock::input::RawEvent &raw);
+    /// Whether the event is held: it gave intents, or matched a binding that
+    /// gave none (InputRouter::matched). Unheld input with no pie open goes
+    /// on to what lies below.
+    bool route(const ticktock::input::RawEvent &raw);
     void apply(const ticktock::input::Intent &intent);
     QString deviceOf(const QPointerEvent *event) const;
     QString buttonOf(const QString &device, Qt::MouseButton button) const;
