@@ -21,6 +21,7 @@
 #include <KConfigWatcher>
 
 #include <QBasicTimer>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QPointer>
 #include <QQuickItem>
@@ -171,9 +172,12 @@ private:
     bool pullAimed() const;
     /// The touch screen's hold from the matrix, or the placeholder.
     int touchHoldMs() const;
+    /// How long the touch that `end` lifts was down, by the events' times.
+    qint64 touchHeldFor(const QTouchEvent *end) const;
     qreal touchHoldTolerance() const;
     bool controllerHas(const char *signature) const;
-    /// Sets the controller's `input` to the active input, for its hints.
+    /// Sets the controller's `input` to the active input, for its hints; or
+    /// its pie's, when the controller has a `pie` and no `input` of its own.
     void tellInput() const;
     /// Publishes the router's activateHeld when it changed.
     void updateActivateHeld();
@@ -183,8 +187,10 @@ private:
     /// two fingers, pinch leftovers, the router's held presses). `inputs`
     /// empty: every input's.
     void cancelStrokes(const QStringList &inputs = {});
-    /// Returns how many intents the event gave.
-    std::size_t route(const ticktock::input::RawEvent &raw);
+    /// Whether the event is held: it gave intents, or matched a binding that
+    /// gave none (InputRouter::matched). Unheld input with no pie open goes
+    /// on to what lies below.
+    bool route(const ticktock::input::RawEvent &raw);
     void apply(const ticktock::input::Intent &intent);
     QString deviceOf(const QPointerEvent *event) const;
     QString buttonOf(const QString &device, Qt::MouseButton button) const;
@@ -198,6 +204,16 @@ private:
     /// The input a hover came from. Qt Quick makes hover from its own idea of
     /// the mouse, so after the touchpad a hover still counts as the touchpad.
     QString hoverDevice(const QHoverEvent *event) const;
+    /// Adds a pinch's change in scale, in log scale (ln of the ratio), to
+    /// `acc` and routes each whole notch as `device`'s pinch at `at` (IN-9:
+    /// growing to x2 and shrinking to x0.5 are as many notches).
+    void pinchNotches(const char *device, qreal logScale, QPointF at, qreal &acc);
+    /// One update of a two-finger gesture (touchpad or touch screen): a
+    /// change in scale and a turn in degrees. Over an open control the
+    /// gesture locks to the first of a twist or a zoom to pass its threshold,
+    /// so a pinch does not also turn the control (IN-7).
+    void twoFinger(const char *device, qreal logScale, qreal degrees, QPointF at, qreal &acc);
+    void resetTwoFinger();
     /// Whether a pointer report at `p` is motion: false when the pointer is
     /// where it last was (Qt Quick re-sends hover events at a still pointer
     /// whenever the scene changes under it).
@@ -222,10 +238,18 @@ private:
     bool m_metaAlone = false; ///< Meta went down with a pie open and nothing else since: its release is a tap.
     std::optional<QPointF> m_lastPointer; ///< Where the last pointer report or summon was.
     QBasicTimer m_holdTimer; ///< Press and hold on a touch screen.
-    bool m_holdArmed = false; ///< A touch held still on an open pie: lifted there, it cancels.
+    bool m_holdArmed = false; ///< The touch down has not moved on, nor been dropped: it may still be a hold.
+    bool m_holdSummoned = false; ///< Its hold already summoned (no pie was open): the lift is only the release.
+    quint64 m_touchBeginTime = 0; ///< TouchBegin's timestamp: a hold is judged by the events' own times (SH-C3).
+    QElapsedTimer m_touchClock; ///< For sources whose events carry no timestamp.
     QPointF m_touchStart;
     qreal m_hostPinch = 0; ///< As m_pinch, for touchPinch().
-    qreal m_pinch = 0; ///< Pinch steps not yet turned into a zoom notch.
+    QElapsedTimer m_hostPinchClock; ///< Since the last touchPinch(): a pause ends that pinch.
+    enum class TwoFinger { Undecided, Zoom, Twist, Both };
+    TwoFinger m_twoFinger = TwoFinger::Undecided; ///< What the two-finger gesture under way does.
+    qreal m_pendingTurn = 0; ///< Degrees, while the gesture is undecided.
+    qreal m_pendingScale = 0; ///< Log scale, while the gesture is undecided.
+    qreal m_pinch = 0; ///< A touchpad pinch's log scale not yet turned into a zoom notch.
     // Two fingers on a touch screen: a twist and a pinch.
     bool m_multiTouch = false; ///< Two fingers came down: the single-finger stroke is over.
     int m_touchesDown = 0; ///< Fingers down, as the last touch event here said.

@@ -28,6 +28,16 @@ namespace
 // puts it in the touch screen row, as a guess: the design documents set none).
 constexpr int fallbackHoldMs = 500;
 constexpr qreal fallbackHoldTolerance = 12;
+// PLACEHOLDER: a pinch of 12% is one zoom notch (the motion studies' notch
+// is 12%), counted in log scale so growing and shrinking match (open point 5).
+const qreal pinchNotch = std::log(1.12);
+// PLACEHOLDER (IN-7): over an open control a two-finger gesture is a twist
+// once it turns 8 degrees, or a zoom once it scales 6%, whichever comes first.
+// No design document sets these.
+constexpr qreal twistLockDegrees = 8;
+const qreal zoomLockScale = std::log(1.06);
+// A host's touch pinch reported after this long is a new pinch.
+constexpr int hostPinchPauseMs = 300;
 // PLACEHOLDER: a stick tilted less than this reads as centered. Common
 // gamepad dead zones are 10 to 20%; no design document sets one.
 constexpr qreal stickDeadZone = 0.15;
@@ -232,6 +242,16 @@ int PieInputArea::touchHoldMs() const
     return h ? h->ms : fallbackHoldMs;
 }
 
+qint64 PieInputArea::touchHeldFor(const QTouchEvent *end) const
+{
+    // The events' timestamps (the compositor's milliseconds); a source that
+    // sets none falls back to the time between handling the two.
+    if (m_touchBeginTime != 0 && end->timestamp() >= m_touchBeginTime) {
+        return qint64(end->timestamp() - m_touchBeginTime);
+    }
+    return m_touchClock.isValid() ? m_touchClock.elapsed() : 0;
+}
+
 qreal PieInputArea::touchHoldTolerance() const
 {
     const HoldTiming *h = m_router ? m_router->matrix().holdTiming("touch-screen") : nullptr;
@@ -266,8 +286,23 @@ void PieInputArea::tellInput() const
     if (!m_controller || input.isEmpty()) {
         return;
     }
+    // Only a declared `input` (PieController's): writing any other object's
+    // makes a dynamic property nobody reads. A controller without one that
+    // passes input on to a pie (tick-tock-controls' ControlHost, by its `pie`)
+    // has the pie told instead.
+    const auto hasInput = [](const QObject *o) {
+        return o && o->metaObject()->indexOfProperty("input") >= 0;
+    };
+    QObject *target = m_controller;
+    if (!hasInput(target)) {
+        const int pie = target->metaObject()->indexOfProperty("pie");
+        target = pie >= 0 ? target->metaObject()->property(pie).read(target).value<QObject *>() : nullptr;
+        if (!hasInput(target)) {
+            return;
+        }
+    }
     // The engine calls the touch screen "touch"; the other names are the matrix's.
-    m_controller->setProperty("input", input == QLatin1String("touch-screen") ? QStringLiteral("touch") : input);
+    target->setProperty("input", input == QLatin1String("touch-screen") ? QStringLiteral("touch") : input);
 }
 
 bool PieInputArea::activateHeld() const
@@ -313,6 +348,7 @@ void PieInputArea::cancelStrokes(const QStringList &inputs)
     if (all || inputs.contains(QLatin1String("pen"))) {
         m_penDown = false; // the pen's moves and lift are no longer this area's
     }
+    resetTwoFinger(); // a gesture cut short leaves no lock to twist or zoom (IN-7)
     if (m_router) {
         if (all) {
             m_router->cancelStroke();
@@ -355,12 +391,12 @@ void PieInputArea::touchUngrabEvent()
     }
 }
 
-std::size_t PieInputArea::route(const RawEvent &raw)
+bool PieInputArea::route(const RawEvent &raw)
 {
     if (!m_router) {
         loadMatrix();
         if (!m_router) {
-            return 0;
+            return false;
         }
     }
     const std::string before = m_router->activeInput();
@@ -371,10 +407,11 @@ std::size_t PieInputArea::route(const RawEvent &raw)
         Q_EMIT activeInputChanged();
     }
     updateActivateHeld(); // before the intents: it is false by the time of a select
+    const bool held = !intents.empty() || m_router->matched();
     for (const Intent &i : intents) {
         apply(i);
     }
-    return intents.size();
+    return held;
 }
 
 void PieInputArea::apply(const Intent &i)
@@ -458,7 +495,10 @@ void PieInputArea::apply(const Intent &i)
         break;
     }
     case IntentKind::SetMode:
-        c->setProperty("mode", mode);
+        // A declared `mode` only, as for `input` (IN-12).
+        if (c->metaObject()->indexOfProperty("mode") >= 0) {
+            c->setProperty("mode", mode);
+        }
         break;
     case IntentKind::Turn:
         if (controllerHas("turn(double)")) {
@@ -604,14 +644,64 @@ void PieInputArea::gesture(const QString &name)
     route({"touchpad", "gesture", name.toStdString(), 0, 0, 0});
 }
 
+void PieInputArea::pinchNotches(const char *device, qreal logScale, QPointF at, qreal &acc)
+{
+    acc += logScale;
+    while (std::abs(acc) >= pinchNotch) {
+        const qreal step = acc > 0 ? 1 : -1;
+        acc -= step * pinchNotch;
+        route({device, "pinch", "", at.x(), at.y(), step});
+    }
+}
+
+void PieInputArea::resetTwoFinger()
+{
+    m_twoFinger = TwoFinger::Undecided;
+    m_pendingTurn = 0;
+    m_pendingScale = 0;
+}
+
+void PieInputArea::twoFinger(const char *device, qreal logScale, qreal degrees, QPointF at, qreal &acc)
+{
+    if (m_twoFinger == TwoFinger::Undecided) {
+        if (!controlActive()) {
+            m_twoFinger = TwoFinger::Both; // nothing to twist: a pinch zooms from the start
+        } else {
+            m_pendingTurn += degrees;
+            m_pendingScale += logScale;
+            if (std::abs(m_pendingTurn) >= twistLockDegrees) {
+                m_twoFinger = TwoFinger::Twist;
+                degrees = m_pendingTurn; // nothing of the turn is lost
+            } else if (std::abs(m_pendingScale) >= zoomLockScale) {
+                m_twoFinger = TwoFinger::Zoom;
+                logScale = m_pendingScale;
+            } else {
+                qCDebug(lcInput) << device << "two fingers undecided: turned" << m_pendingTurn << "scaled" << std::exp(m_pendingScale);
+                return;
+            }
+            m_pendingTurn = m_pendingScale = 0;
+        }
+    }
+    // CT-15: the recogniser's decision, for a twist that does not tick.
+    qCDebug(lcInput) << device << "two fingers" << (m_twoFinger == TwoFinger::Twist ? "twist" : m_twoFinger == TwoFinger::Zoom ? "zoom" : "both")
+                     << "turn" << degrees << "scale" << std::exp(logScale);
+    if (m_twoFinger != TwoFinger::Zoom && degrees != 0) {
+        route({device, "rotate", "", at.x(), at.y(), degrees});
+    }
+    if (m_twoFinger != TwoFinger::Twist && logScale != 0) {
+        pinchNotches(device, logScale, at, acc);
+    }
+}
+
 void PieInputArea::touchPinch(qreal change)
 {
-    // PLACEHOLDER, as for the other pinches: 12% of pinch is one notch.
-    m_hostPinch += change;
-    while (std::abs(m_hostPinch) >= 0.12) {
-        const qreal step = m_hostPinch > 0 ? 1 : -1;
-        m_hostPinch -= step * 0.12;
-        route({"touch-screen", "pinch", "", 0, 0, step});
+    // A pause ends the pinch: what was left of a notch does not carry over (IN-8).
+    if (!m_hostPinchClock.isValid() || m_hostPinchClock.elapsed() > hostPinchPauseMs) {
+        m_hostPinch = 0;
+    }
+    m_hostPinchClock.start();
+    if (change > -1) {
+        pinchNotches("touch-screen", std::log1p(change), QPointF(), m_hostPinch);
     }
 }
 
@@ -621,7 +711,13 @@ void PieInputArea::mousePressEvent(QMouseEvent *e)
     const QString d = deviceOf(e);
     m_lastPointer = e->position();
     notePointer(e->position());
-    route({d.toStdString(), "press", buttonOf(d, e->button()).toStdString(), e->position().x(), e->position().y(), 0});
+    const bool open = pieOpen();
+    if (!route({d.toStdString(), "press", buttonOf(d, e->button()).toStdString(), e->position().x(), e->position().y(), 0}) && !open) {
+        // No pie and no binding (a left click on the wallpaper, a click on a
+        // reply field under the area): it goes on to what lies below.
+        e->ignore();
+        return;
+    }
     e->accept();
 }
 
@@ -775,7 +871,10 @@ void PieInputArea::touchEvent(QTouchEvent *e)
         if (!m_multiTouch) {
             m_multiTouch = true;
             m_holdTimer.stop();
+            m_holdArmed = false;
             m_touchPinch = 0;
+            resetTwoFinger();
+            qCDebug(lcInput) << "touch-screen two fingers down: angle" << angle << "distance" << dist;
             dropActivate();
             if (controlActive()) {
                 // A control's own drag ends here; a pie's stroke is dropped
@@ -785,18 +884,8 @@ void PieInputArea::touchEvent(QTouchEvent *e)
         } else {
             qreal turn = angle - m_touchAngle;
             turn -= 360 * std::round(turn / 360);
-            if (turn != 0) {
-                route({"touch-screen", "rotate", "", mid.x(), mid.y(), turn});
-            }
-            if (m_touchDistance > 0) {
-                // PLACEHOLDER, as for the touchpad: 12% of pinch is one notch.
-                m_touchPinch += dist / m_touchDistance - 1;
-                while (std::abs(m_touchPinch) >= 0.12) {
-                    const qreal step = m_touchPinch > 0 ? 1 : -1;
-                    m_touchPinch -= step * 0.12;
-                    route({"touch-screen", "pinch", "", mid.x(), mid.y(), step});
-                }
-            }
+            const qreal scale = m_touchDistance > 0 && dist > 0 ? std::log(dist / m_touchDistance) : 0;
+            twoFinger("touch-screen", scale, turn, mid, m_touchPinch);
         }
         m_touchAngle = angle;
         m_touchDistance = dist;
@@ -816,7 +905,10 @@ void PieInputArea::touchEvent(QTouchEvent *e)
             loadMatrix(); // for the row's hold timing
         }
         m_touchStart = p;
-        m_holdArmed = false;
+        m_touchBeginTime = e->timestamp();
+        m_touchClock.start();
+        m_holdArmed = true;
+        m_holdSummoned = false;
         m_holdTimer.start(touchHoldMs(), this);
         notePointer(p);
         route({"touch-screen", "press", "", p.x(), p.y(), 0});
@@ -831,17 +923,27 @@ void PieInputArea::touchEvent(QTouchEvent *e)
         route({"touch-screen", "move", "", p.x(), p.y(), 0});
         break;
     case QEvent::TouchEnd:
-    case QEvent::TouchCancel:
+    case QEvent::TouchCancel: {
         m_holdTimer.stop();
-        if (m_holdArmed) {
+        // Whether it was a hold is judged by the events' own times, not by
+        // when they were handled: on a busy machine the timer can come
+        // before a quick tap's lift, or after a hold's (SH-C3).
+        const bool held = m_holdArmed && !m_holdSummoned && touchHeldFor(e) >= touchHoldMs();
+        m_holdArmed = false;
+        if (held && pieOpen()) {
             // Held still on an open pie and lifted where it was: the hold
             // cancels, and its release chooses nothing.
-            m_holdArmed = false;
             route({"touch-screen", "hold", "", m_touchStart.x(), m_touchStart.y(), 0});
             break;
         }
+        if (held && e->type() == QEvent::TouchEnd) {
+            // Held long enough with no pie open, but the timer had not come
+            // yet: the hold summons now, and this is its release.
+            route({"touch-screen", "hold", "", m_touchStart.x(), m_touchStart.y(), 0});
+        }
         route({"touch-screen", "release", "", p.x(), p.y(), 0});
         break;
+    }
     default:
         break;
     }
@@ -852,12 +954,14 @@ void PieInputArea::timerEvent(QTimerEvent *e)
 {
     if (e->timerId() == m_holdTimer.timerId()) {
         m_holdTimer.stop();
-        if (pieOpen()) {
+        if (pieOpen() || !m_holdArmed) {
             // On an open pie a hold only counts once it is lifted without
-            // moving (TouchEnd); one that moves on is the hold path's stroke.
-            m_holdArmed = true;
+            // moving (TouchEnd, by the events' times); one that moves on is
+            // the hold path's stroke.
             return;
         }
+        // No pie open: the hold summons while the finger is still down.
+        m_holdSummoned = true;
         route({"touch-screen", "hold", "", m_touchStart.x(), m_touchStart.y(), 0});
         return;
     }
@@ -910,7 +1014,7 @@ void PieInputArea::keyPressEvent(QKeyEvent *e)
     }
     const QString control = keyControl(e);
     const bool open = pieOpen();
-    if (route({"keyboard", "key", control.toStdString(), 0, 0, 0}) == 0 && !open) {
+    if (!route({"keyboard", "key", control.toStdString(), 0, 0, 0}) && !open) {
         e->ignore(); // No pie holds it: a key with no binding goes on (Esc to a list's own handler).
         return;
     }
@@ -936,7 +1040,7 @@ void PieInputArea::keyReleaseEvent(QKeyEvent *e)
     // Version 8: Enter chooses as it is let go (the pie navigation rule).
     const QString control = keyControl(e);
     const bool open = pieOpen();
-    if (route({"keyboard", "key-release", control.toStdString(), 0, 0, 0}) == 0 && !open) {
+    if (!route({"keyboard", "key-release", control.toStdString(), 0, 0, 0}) && !open) {
         e->ignore();
         return;
     }
@@ -948,7 +1052,7 @@ void PieInputArea::wheelEvent(QWheelEvent *e)
     const qreal notches = e->angleDelta().y() / 120.0;
     const bool open = pieOpen();
     const std::string control = (e->modifiers() & Qt::ControlModifier) ? "Ctrl" : "";
-    if (route({deviceOf(e).toStdString(), "scroll", control, e->position().x(), e->position().y(), notches, qreal(e->pixelDelta().y())}) == 0
+    if (!route({deviceOf(e).toStdString(), "scroll", control, e->position().x(), e->position().y(), notches, qreal(e->pixelDelta().y())})
         && !open) {
         e->ignore(); // No pie holds it: an unbound scroll goes on to what lies below.
         return;
@@ -965,22 +1069,20 @@ bool PieInputArea::event(QEvent *e)
     if (e->type() == QEvent::NativeGesture) {
         auto *g = static_cast<QNativeGestureEvent *>(e);
         if (g->gestureType() == Qt::ZoomNativeGesture) {
-            // PLACEHOLDER: a pinch of 12% counts as one zoom notch (the
-            // motion studies' notch is 12%).
-            m_pinch += g->value();
-            while (std::abs(m_pinch) >= 0.12) {
-                const qreal step = m_pinch > 0 ? 1 : -1;
-                m_pinch -= step * 0.12;
-                route({"touchpad", "pinch", "", g->position().x(), g->position().y(), step});
+            // The change in scale since the last event (0.1: 10% larger).
+            if (g->value() > -1) {
+                twoFinger("touchpad", std::log1p(g->value()), 0, g->position(), m_pinch);
             }
         } else if (g->gestureType() == Qt::RotateNativeGesture) {
             // A two-finger twist on the touchpad (rule 2.9): degrees,
             // clockwise positive as Wayland's pointer gestures report it.
             if (g->value() != 0) {
-                route({"touchpad", "rotate", "", g->position().x(), g->position().y(), g->value()});
+                twoFinger("touchpad", 0, g->value(), g->position(), m_pinch);
             }
-        } else if (g->gestureType() == Qt::EndNativeGesture) {
+        } else if (g->gestureType() == Qt::BeginNativeGesture || g->gestureType() == Qt::EndNativeGesture) {
+            // Each pinch starts afresh: no leftover notch, no lock (IN-8).
             m_pinch = 0;
+            resetTwoFinger();
         }
         e->accept();
         return true;
