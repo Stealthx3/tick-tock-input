@@ -179,6 +179,36 @@ public:
     {
         calls << QStringLiteral("step2 %1").arg(delta);
     }
+    Q_INVOKABLE void twist(qreal degrees)
+    {
+        calls << QStringLiteral("twist %1").arg(degrees, 0, 'g', 6);
+    }
+};
+
+// tick-tock-controls' ControlHost as the input layer sees it: no `input` of
+// its own, and the pie it passes input on to.
+// A host's QML wrapper: neither an `input` nor a `pie`.
+class MockBareController : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool open MEMBER open)
+
+public:
+    bool open = true;
+    QStringList calls;
+    Q_INVOKABLE void step(int delta)
+    {
+        calls << QStringLiteral("step %1").arg(delta);
+    }
+};
+
+class MockHostWithPie : public MockBareController
+{
+    Q_OBJECT
+    Q_PROPERTY(QObject *pie MEMBER pie)
+
+public:
+    QObject *pie = nullptr;
 };
 
 class PieInputAreaTest : public QObject
@@ -543,6 +573,51 @@ private Q_SLOTS:
         area->setParentItem(nullptr);
     }
 
+    void touchHoldByTheEventsTimes()
+    {
+        // SH-C3: on a busy machine the events come late, together. A hold is
+        // judged by their own times, not by when the timer fires: a quick tap
+        // handled after the timer is still a tap, and a hold whose lift came
+        // before the timer is still a hold.
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        MockPointerController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        QSignalSpy summon(area.get(), SIGNAL(summonRequested(QString, qreal, qreal, bool, int)));
+        const auto touch = [&](QEvent::Type type, QEventPoint::State state, quint64 at) {
+            QTouchEvent e(type, screen.get(), Qt::NoModifier, {QEventPoint(0, state, QPointF(50, 50), QPointF(50, 50))});
+            e.setTimestamp(at);
+            QCoreApplication::sendEvent(area.get(), &e);
+        };
+        const auto released = [&] {
+            return !pie.calls.filter(QRegularExpression(QStringLiteral("^pointerReleased"))).isEmpty();
+        };
+
+        // A tap of 100 ms on an open pie, its lift handled after the 500 ms timer.
+        touch(QEvent::TouchBegin, QEventPoint::Pressed, 10000);
+        QTest::qWait(650);
+        touch(QEvent::TouchEnd, QEventPoint::Released, 10100);
+        QVERIFY2(released(), qPrintable(pie.calls.join(u';')));
+        QVERIFY(!pie.calls.contains(QStringLiteral("back")));
+
+        // A still hold of 600 ms on an open pie, both handled before the timer.
+        pie.calls.clear();
+        touch(QEvent::TouchBegin, QEventPoint::Pressed, 20000);
+        touch(QEvent::TouchEnd, QEventPoint::Released, 20600);
+        QVERIFY2(pie.calls.contains(QStringLiteral("back")), qPrintable(pie.calls.join(u';')));
+        QVERIFY(!released());
+
+        // The same with no pie open: the hold summons, held, then lets go.
+        pie.open = false;
+        touch(QEvent::TouchBegin, QEventPoint::Pressed, 30000);
+        touch(QEvent::TouchEnd, QEventPoint::Released, 30600);
+        QCOMPARE(summon.count(), 1);
+        QCOMPARE(summon.at(0).at(0).toString(), QStringLiteral("context"));
+        QTest::qWait(650); // the timer, stopped at the lift, summons nothing more
+        QCOMPARE(summon.count(), 1);
+    }
+
     void touchHoldSummonsAndChoosesOnRelease()
     {
         // The maintainer's answer to the pie navigation rule: holding the
@@ -631,6 +706,29 @@ private Q_SLOTS:
         QCOMPARE(plain.calls, QStringList({QStringLiteral("back")}));
     }
 
+    void inputReachesThePie()
+    {
+        // IN-1: the engine's hint ("Press Enter to flip") needs the input in
+        // use. Through a ControlHost it reaches the host's pie.
+        MockController pie;
+        MockHostWithPie host;
+        host.pie = &pie;
+        auto area = makeArea(&host);
+        QVERIFY(area);
+        key(area.get(), Qt::Key_Right);
+        QCOMPARE(pie.input, QStringLiteral("keyboard"));
+        QCOMPARE(host.calls, QStringList({QStringLiteral("step 1")}));
+
+        // IN-12: a controller with neither gets no dynamic property.
+        MockBareController bare;
+        auto other = makeArea(&bare);
+        QVERIFY(other);
+        key(other.get(), Qt::Key_Right);
+        QCOMPARE(bare.calls, QStringList({QStringLiteral("step 1")}));
+        QVERIFY(bare.dynamicPropertyNames().isEmpty());
+        QVERIFY(host.dynamicPropertyNames().isEmpty());
+    }
+
     void strokesEndWithTheAreaOrThePie()
     {
         // IN-3 and IN-15: a surface hidden or disabled mid-stroke, or a pie
@@ -704,6 +802,61 @@ private Q_SLOTS:
         area->setParentItem(nullptr);
     }
 
+    void unboundInputGoesOn()
+    {
+        // IN-5: with no pie open, a press no binding takes goes on to what
+        // lies below (a reply field under recall's area); a summoning press
+        // is still taken.
+        MockPointerController pie;
+        pie.open = false;
+        QQuickWindow window;
+        window.resize(200, 200);
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QMouseEvent left(QEvent::MouseButtonPress, QPointF(50, 50), QPointF(50, 50), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(area.get(), &left);
+        QVERIFY(!left.isAccepted());
+        QMouseEvent right(QEvent::MouseButtonPress, QPointF(50, 50), QPointF(50, 50), Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(area.get(), &right);
+        QVERIFY(right.isAccepted());
+        QMouseEvent rightUp(QEvent::MouseButtonRelease, QPointF(50, 50), QPointF(50, 50), Qt::RightButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(area.get(), &rightUp);
+        pie.open = true;
+        QMouseEvent onPie(QEvent::MouseButtonPress, QPointF(50, 50), QPointF(50, 50), Qt::MiddleButton, Qt::MiddleButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(area.get(), &onPie);
+        QVERIFY(onPie.isAccepted()); // an open pie holds everything (rule 1.11)
+        area->setParentItem(nullptr);
+
+        // IN-13: Ctrl and the wheel with that zoom switched off are held over
+        // a list too: they do nothing, as on a pie, and never scroll it.
+        {
+            KConfig c(QStringLiteral("ticktockrc"));
+            c.group(QStringLiteral("Input")).writeEntry("ZoomWheel", false);
+            c.sync();
+        }
+        MockController listPie;
+        listPie.open = false;
+        auto list = makeArea(&listPie);
+        QVERIFY(list);
+        list->setProperty("overList", true);
+        QSignalSpy scroll(list.get(), SIGNAL(listScrollRequested(qreal, QString)));
+        QSignalSpy zoom(list.get(), SIGNAL(listZoomRequested(int)));
+        QWheelEvent ctrl(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(list.get(), &ctrl);
+        QVERIFY(ctrl.isAccepted());
+        QCOMPARE(scroll.count(), 0);
+        QCOMPARE(zoom.count(), 0);
+        {
+            KConfig c(QStringLiteral("ticktockrc"));
+            c.group(QStringLiteral("Input")).writeEntry("ZoomWheel", true);
+            c.sync();
+        }
+    }
+
     void keypadAndShiftedKeys()
     {
         // IN-4: the keypad's keys and a plus typed with Shift match the
@@ -729,6 +882,75 @@ private Q_SLOTS:
         QVERIFY(other);
         key(other.get(), Qt::Key_F10, Qt::ShiftModifier);
         QCOMPARE(host.calls, QStringList({QStringLiteral("itemContext -1 -1")}));
+    }
+
+    void pinchAndTwist()
+    {
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockControlHost host; // a control is open
+        auto area = makeArea(&host);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        std::unique_ptr<QPointingDevice> pad(QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad));
+        const auto gesture = [&](Qt::NativeGestureType type, qreal value) {
+            QNativeGestureEvent e(type, pad.get(), 2, QPointF(50, 50), QPointF(50, 50), QPointF(50, 50), value, QPointF());
+            QCoreApplication::sendEvent(&window, &e);
+        };
+        const auto twists = [&] {
+            return host.calls.filter(QStringLiteral("twist")).size();
+        };
+        const auto zooms = [&] {
+            return host.calls.filter(QStringLiteral("zoomBy")).size();
+        };
+
+        // IN-7: fingers never stay aligned. A pinch over an open control
+        // zooms and does not turn it.
+        gesture(Qt::BeginNativeGesture, 0);
+        for (int i = 0; i < 8; ++i) {
+            gesture(Qt::ZoomNativeGesture, 0.03);
+            gesture(Qt::RotateNativeGesture, 1);
+        }
+        gesture(Qt::EndNativeGesture, 0);
+        QCOMPARE(twists(), 0);
+        QVERIFY(zooms() >= 1);
+
+        // And a twist turns it, all of it, and does not zoom.
+        host.calls.clear();
+        gesture(Qt::BeginNativeGesture, 0);
+        for (int i = 0; i < 4; ++i) {
+            gesture(Qt::RotateNativeGesture, 3);
+            gesture(Qt::ZoomNativeGesture, 0.005);
+        }
+        gesture(Qt::EndNativeGesture, 0);
+        QCOMPARE(zooms(), 0);
+        QCOMPARE(host.calls, QStringList({QStringLiteral("twist 9"), QStringLiteral("twist 3")}));
+        area->setParentItem(nullptr);
+
+        // IN-8: a pause ends the host's pinch; nothing of it carries over.
+        MockController pie;
+        pie.open = false;
+        auto list = makeArea(&pie);
+        QVERIFY(list);
+        list->setProperty("overList", true);
+        QSignalSpy zoom(list.get(), SIGNAL(listZoomRequested(int)));
+        QMetaObject::invokeMethod(list.get(), "touchPinch", Q_ARG(qreal, 0.07));
+        QTest::qWait(400);
+        QMetaObject::invokeMethod(list.get(), "touchPinch", Q_ARG(qreal, 0.07));
+        QCOMPARE(zoom.count(), 0);
+
+        // IN-9: growing to x2 and shrinking to x0.5 are as many notches.
+        QTest::qWait(400);
+        QMetaObject::invokeMethod(list.get(), "touchPinch", Q_ARG(qreal, 1.0));
+        const int in = zoom.count();
+        QCOMPARE(in, 6); // ln 2 / ln 1.12
+        QTest::qWait(400);
+        QMetaObject::invokeMethod(list.get(), "touchPinch", Q_ARG(qreal, -0.5));
+        QCOMPARE(zoom.count() - in, 6);
+        QCOMPARE(zoom.last().at(0).toInt(), -1);
     }
 
     void metaClosesAnOpenPie()

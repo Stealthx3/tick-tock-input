@@ -246,6 +246,7 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
         last = e.amount;
     }
     std::vector<Intent> out;
+    m_matched = false;
     const MatrixRow *row = m_matrix.row(e.device);
     if (!row) {
         return out;
@@ -274,6 +275,7 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
     const std::string key = e.device + ":" + e.control;
     if (e.event == "release" && !m_heldSummon.empty() && key == m_heldSummon) {
         m_heldSummon.clear();
+        m_matched = true;
         if (pieOpen) {
             out.push_back(make(IntentKind::Release, e.x, e.y));
         }
@@ -307,6 +309,7 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
             || (b.when == When::List && !overList)) {
             continue;
         }
+        m_matched = true;
         // A zoom switched off in the settings does nothing: the input is held,
         // not handed to a later binding (Ctrl+= is not a quick-select then).
         if (b.intent == "zoom"
@@ -368,6 +371,11 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
             // and a change of direction starts over.
             i.kind = IntentKind::Zoom;
             double &acc = m_scrollZoom[e.device];
+            int &target = m_scrollZoomWhen[e.device];
+            if (target != static_cast<int>(b.when)) {
+                target = static_cast<int>(b.when); // half a notch on the clock is not the pie's (IN-8)
+                acc = 0;
+            }
             if ((acc > 0 && e.amount < 0) || (acc < 0 && e.amount > 0)) {
                 acc = 0;
             }

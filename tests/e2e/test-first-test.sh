@@ -17,6 +17,11 @@
 #                           <kwin script package folder>
 # TICKTOCK_TEST_KEEP=<dir> keeps the logs there.
 set -u
+# The live (not zombie) processes of process group $group: "pid name ...".
+group_alive() {
+    ps -e -o pid=,pgid=,stat=,comm= 2>/dev/null \
+        | awk -v g="$group" '$2 == g && $3 !~ /^Z/ { printf "%s %s ", $1, $4 }'
+}
 APP="$1"; QMLPATH="$2"; MATRIX="$3"; FAKE="$4"; TESTWIN="$5"; KWINSCRIPT="$6"
 
 if [ -n "${TICKTOCK_TEST_KEEP:-}" ]; then
@@ -101,10 +106,18 @@ XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home
 # Its own process group, killed whole at the end (IN-18).
 group=$!
 wait $group
-# Anything of the session still running now leaked: the session script
-# and the stand-ins must end it themselves. Then the group goes, whatever.
-sleep 0.5
-left=$(command -v pgrep >/dev/null && pgrep -l -g "$group" | tr '\n' ' ')
+# Anything of the session still running a few seconds on leaked: the
+# session script and the stand-ins must end it themselves. The wait is for
+# what ends late on its own (dbus-run-session does not wait for its
+# dbus-daemon; the stand-ins quit a second after the bus goes), and a
+# zombie has ended (a container's init may never reap it). Then the group
+# goes, whatever.
+left=$(group_alive)
+for i in $(seq 1 50); do
+    [ -z "$left" ] && break
+    sleep 0.1
+    left=$(group_alive)
+done
 env kill -s KILL -- "-$group" 2>/dev/null
 
 echo "--- result"; cat "$home/result" 2>/dev/null
