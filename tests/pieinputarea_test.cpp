@@ -20,6 +20,7 @@
 #include <QNativeGestureEvent>
 #include <QRegularExpression>
 #include <QSignalSpy>
+#include <QTabletEvent>
 #include <QTest>
 #include <QTouchEvent>
 #include <QWheelEvent>
@@ -939,6 +940,76 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(list.get(), "touchPinch", Q_ARG(qreal, -0.5));
         QCOMPARE(zoom.count() - in, 6);
         QCOMPARE(zoom.last().at(0).toInt(), -1);
+    }
+
+    void penAndTouchpadHover()
+    {
+        // IN-19: a pen's tablet events reach the area (Qt Quick gives them
+        // only to pointer handlers; the area takes them from its window).
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockPointerController pie;
+        pie.open = false;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QSignalSpy summon(area.get(), SIGNAL(summonRequested(QString, qreal, qreal, bool, int)));
+        QPointingDevice pen(QStringLiteral("test pen"), 4711, QInputDevice::DeviceType::Stylus, QPointingDevice::PointerType::Pen,
+                            QInputDevice::Capability::Position | QInputDevice::Capability::Pressure, 1, 3);
+        const auto tablet = [&](QEvent::Type type, QPoint at, Qt::MouseButton button, Qt::MouseButtons buttons) {
+            QTabletEvent e(type, &pen, at, window.mapToGlobal(at), buttons ? 0.5 : 0, 0, 0, 0, 0, 0, Qt::NoModifier, button, buttons);
+            QCoreApplication::sendEvent(&window, &e);
+            return e.isAccepted();
+        };
+
+        // The barrel (QtWayland's middle button) summons the context pie, held.
+        QVERIFY(tablet(QEvent::TabletPress, QPoint(50, 50), Qt::MiddleButton, Qt::MiddleButton));
+        QCOMPARE(summon.count(), 1);
+        QCOMPARE(summon.at(0).at(0).toString(), QStringLiteral("context"));
+        pie.open = true;
+        tablet(QEvent::TabletRelease, QPoint(50, 50), Qt::MiddleButton, Qt::NoButton);
+        pie.calls.clear();
+        // Hover aims; the tip presses and lifts; the barrel on an open pie is
+        // the item's context (back for a controller without itemContext).
+        QVERIFY(tablet(QEvent::TabletMove, QPoint(120, 50), Qt::NoButton, Qt::NoButton));
+        QCOMPARE(area->property("activeInput").toString(), QStringLiteral("pen"));
+        tablet(QEvent::TabletPress, QPoint(120, 50), Qt::LeftButton, Qt::LeftButton);
+        tablet(QEvent::TabletRelease, QPoint(120, 50), Qt::LeftButton, Qt::NoButton);
+        tablet(QEvent::TabletPress, QPoint(120, 50), Qt::MiddleButton, Qt::MiddleButton);
+        tablet(QEvent::TabletRelease, QPoint(120, 50), Qt::MiddleButton, Qt::NoButton);
+        QCOMPARE(pie.calls, QStringList({QStringLiteral("pointerMoved 120 50"), QStringLiteral("pointerPressed 120 50"),
+                                         QStringLiteral("pointerReleased 120 50"), QStringLiteral("back")}));
+        // A pen hovering a closed surface is not held: what lies below keeps it.
+        // Asked of the area's filter itself, since the window's own delivery
+        // goes on to accept the hover afterwards.
+        pie.open = false;
+        {
+            QTabletEvent hover(QEvent::TabletMove, &pen, QPointF(60, 60), window.mapToGlobal(QPointF(60, 60)), 0, 0, 0, 0, 0, 0, Qt::NoModifier,
+                               Qt::NoButton, Qt::NoButton);
+            QVERIFY(!static_cast<QObject *>(area.get())->eventFilter(&window, &hover));
+        }
+        pie.open = true;
+
+        // IN-20: after the touchpad, a hover (Qt Quick's mouse) stays the
+        // touchpad's; a mouse press switches back.
+        std::unique_ptr<QPointingDevice> pad(QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad));
+        QMouseEvent padPress(QEvent::MouseButtonPress, QPointF(90, 90), QPointF(90, 90), window.mapToGlobal(QPointF(90, 90)), Qt::LeftButton,
+                             Qt::LeftButton, Qt::NoModifier, pad.get());
+        QCoreApplication::sendEvent(area.get(), &padPress);
+        QMouseEvent padRelease(QEvent::MouseButtonRelease, QPointF(90, 90), QPointF(90, 90), window.mapToGlobal(QPointF(90, 90)), Qt::LeftButton,
+                               Qt::NoButton, Qt::NoModifier, pad.get());
+        QCoreApplication::sendEvent(area.get(), &padRelease);
+        QCOMPARE(area->property("activeInput").toString(), QStringLiteral("touchpad"));
+        QTest::mouseMove(&window, QPoint(150, 120));
+        QTRY_VERIFY(pie.calls.contains(QStringLiteral("pointerMoved 150 120")));
+        QCOMPARE(area->property("activeInput").toString(), QStringLiteral("touchpad"));
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(150, 120));
+        QCOMPARE(area->property("activeInput").toString(), QStringLiteral("mouse"));
+        area->setParentItem(nullptr);
     }
 
     void metaClosesAnOpenPie()
