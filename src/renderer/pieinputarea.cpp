@@ -421,6 +421,11 @@ void PieInputArea::apply(const Intent &i)
         Q_EMIT summonRequested(i.kind == IntentKind::SummonHome ? QStringLiteral("home") : QStringLiteral("context"), i.x, i.y, i.held, mode);
         return;
     }
+    if (i.kind == IntentKind::SummonStatus) {
+        // Version 12 (TP-15): the Timepiece's status pie, from the keyboard.
+        Q_EMIT summonRequested(QStringLiteral("status"), i.x, i.y, false, mode);
+        return;
+    }
     if (i.kind == IntentKind::Overlay) {
         Q_EMIT overlayRequested();
         return;
@@ -538,6 +543,7 @@ void PieInputArea::apply(const Intent &i)
     case IntentKind::ScrollList:
     case IntentKind::SummonHome:
     case IntentKind::SummonContext:
+    case IntentKind::SummonStatus:
         break;
     }
 }

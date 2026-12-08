@@ -49,7 +49,7 @@ QString kinds(const std::vector<Intent> &intents)
 {
     QStringList s;
     for (const Intent &i : intents) {
-        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay", "SummonMenuBar", "ItemContext", "ScrollList", "Dismiss"};
+        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay", "SummonMenuBar", "ItemContext", "ScrollList", "Dismiss", "SummonStatus"};
         s << QString::fromLatin1(names[int(i.kind)]);
     }
     return s.join(QLatin1Char(','));
@@ -427,6 +427,19 @@ private Q_SLOTS:
             "bindings":[{"event":"key-tap","control":"Alt","when":"closed","intent":"summon-menu-bar"}]}]})").matrix);
     }
 
+    // Version 12, TP-15 (the maintainer's decision of 8 December 2026): Meta+Alt+T
+    // with no pie open opens the Timepiece's status pie; it switches no mode.
+    // With a pie open it is the pie's Meta quick-select, as before.
+    void metaAltTOpensTheStatusPie()
+    {
+        InputRouter r(desktop());
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Meta+Alt+T", 300, 200), false)), QStringLiteral("SummonStatus"));
+        QCOMPARE(r.activeInput(), std::string("mouse"));
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Meta+Alt+T"), true)), QStringLiteral("QuickSelect"));
+        // Not the screen reader's Meta+Alt+S.
+        QVERIFY(kinds(r.handle(ev("keyboard", "key", "Meta+Alt+S"), false)).isEmpty());
+    }
+
     // Version 7: over a list with no pie open, each input's scroll gesture
     // scrolls it (the maintainer's decision of 1 December 2026). The data is
     // screen-natural; the host's listOlderUp makes positive mean older.
@@ -550,7 +563,7 @@ private Q_SLOTS:
         QVERIFY(r2.matrix);
         InputRouter router(*r2.matrix, "keyboard");
         QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true, true)), QStringLiteral("Step"));
-        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":12,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":13,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         // Versions 3 and 4 documents are still read.
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":4,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
@@ -579,6 +592,9 @@ private Q_SLOTS:
         const char *dismiss = R"({"event":"key-tap","control":"Meta","when":"open","intent":"dismiss"})";
         QVERIFY(!doc(10, dismiss).matrix);
         QVERIFY(doc(11, dismiss).matrix);
+        const char *status = R"({"event":"key","control":"Meta+Alt+T","when":"closed","intent":"summon-status"})";
+        QVERIFY(!doc(11, status).matrix);
+        QVERIFY(doc(12, status).matrix);
         QVERIFY(!doc(7, R"({"event":"key-release","control":"Return","when":"open","intent":"select"})").matrix);
         QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"touch-screen","mode":"node-chain","hold":{"ms":500,"tolerance":12}}]})").matrix);
     }
