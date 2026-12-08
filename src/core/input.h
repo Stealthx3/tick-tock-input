@@ -57,6 +57,7 @@ enum class IntentKind {
     ItemContext, ///< The context trigger on an open pie: the aimed item's context at (x, y), -1, -1 from the keyboard (version 9; else Back, rule 1.12).
     ScrollList, ///< Scroll the list under the input by `amount` in the unit `text` ("rows", "pixels", "pages", "ends"); positive toward older (version 7).
     Dismiss, ///< Close the open pie whole, from any level, as Esc pressed until it closes (version 11).
+    SummonStatus, ///< Open the Timepiece's status pie (TP-15; version 12).
 };
 
 struct Intent {
@@ -83,7 +84,7 @@ struct Binding {
     std::string event;
     std::string control; ///< Empty matches any; "Ctrl+*" matches any Ctrl combination.
     When when = When::Any;
-    std::string intent; ///< "summon-home", "summon-context", "aim", "press", "release", "step", "select", "back", "zoom", "quick-select", "turn", "twist", "jump", "pull", "step2", "overlay", "ignore"
+    std::string intent; ///< "summon-home", "summon-context", "aim", "press", "release", "step", "select", "back", "zoom", "quick-select", "turn", "twist", "jump", "pull", "step2", "overlay", "summon-menu-bar", "scroll-list", "item-context", "dismiss", "summon-status", "ignore"
     int delta = 0; ///< For "step", "zoom", "jump", "step2" and "scroll-list" with a fixed amount (0: from the event).
     std::string unit; ///< For "scroll-list" (version 7): "rows", "pixels", "pages" or "ends".
     bool activates = false; ///< Using this binding makes its row the active input.
@@ -123,7 +124,7 @@ struct Matrix {
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";
-inline constexpr int MatrixFormatVersion = 11;
+inline constexpr int MatrixFormatVersion = 12;
 
 struct MatrixReadResult {
     std::optional<Matrix> matrix;

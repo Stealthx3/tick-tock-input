@@ -1129,6 +1129,21 @@ private Q_SLOTS:
         QVERIFY(pie.calls.contains(QStringLiteral("zoomBy 1")));
     }
 
+    void metaAltTOpensTheStatusPie()
+    {
+        // Format 12, TP-15: Meta+Alt+T with no pie open asks for the
+        // Timepiece's status pie.
+        MockController pie;
+        pie.open = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        QSignalSpy summon(area.get(), SIGNAL(summonRequested(QString, qreal, qreal, bool, int)));
+        key(area.get(), Qt::Key_T, Qt::MetaModifier | Qt::AltModifier);
+        QCOMPARE(summon.count(), 1);
+        QCOMPARE(summon.at(0).at(0).toString(), QStringLiteral("status"));
+        QCOMPARE(summon.at(0).at(3).toBool(), false);
+    }
+
     void altTapOpensTheMenuBar()
     {
         // Format 6, rule 2.36: Alt tapped alone with no pie open asks for the

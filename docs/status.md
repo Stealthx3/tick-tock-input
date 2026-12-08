@@ -145,7 +145,7 @@ The pre-checklist audit of 2026-12-06 (`input.md` in the audit folder): IN-1 to 
 - #43: Alt opens no menu-bar pie over an open Tick-Tock pie (IN-6).
 - #44: the engine's press is cancelled when a touch stroke is dropped (IN-2); merges after tick-tock-pie-engine's `pointerCancelled()`.
 
-Not here: IN-11 (controls), IN-17 (windows), IN-14's KCM wording (themes), IN-5's main fix (notifications), IN-10's click method (the session, tick-tock-shell). F-15 (context pies' touch tap): the touch row is not the cause (walk cells 88 and 90: a touch press and release on an open pie give press and release; the engine's press aims at the target). TP-15 (a key for the status pie): no design document gives one; a design question.
+Not here: IN-11 (controls), IN-17 (windows), IN-14's KCM wording (themes), IN-5's main fix (notifications), IN-10's click method (the session, tick-tock-shell). F-15 (context pies' touch tap): the touch row is not the cause (walk cells 88 and 90: a touch press and release on an open pie give press and release; the engine's press aims at the target). TP-15 (a key for the status pie): decided 8 December 2026, Meta+Alt+T (matrix format 12, `summon-status`); tick-tock-timepiece registers it.
 
 ## Next
 
@@ -173,7 +173,7 @@ Not here: IN-11 (controls), IN-17 (windows), IN-14's KCM wording (themes), IN-5'
 17. **Home from the clock**: decided 1 December 2026, the Timepiece owns the clock's click; the rows' `key-tap Meta` notes say so.
 18. **Alt tapped alone** reaches the focused app too: KWin knows it was a tap only at the release, so an app that shows mnemonics or focuses its own menu bar on Alt does that as well as the menu-bar pie opening.
 19. **The controller's stick on a list** (release 2 draft): only the D-pad scrolls; the stick needs a repeat rate while held (no document sets one).
-20. **A key for the status pie** (TP-15): keyboard-only users reach home with Meta but have no way to the status pie, an indicator pie or the Timepiece pie. No design document gives a key (design question, for the maintainer).
+20. **A key for the status pie** (TP-15): decided by the maintainer on 8 December 2026: Meta+Alt+T with no pie open (format 12, `summon-status`). Open until tick-tock-timepiece registers the global shortcut and opens its status pie on it; indicator and Timepiece pies still have no key.
 21. **Meta closes an open pie** (version 11): decided 7 December 2026 (HS-18); the artbook's rule 1.11 does not say it yet.
 
 ## Interface needs
@@ -182,7 +182,7 @@ Not here: IN-11 (controls), IN-17 (windows), IN-14's KCM wording (themes), IN-5'
 - For tick-tock-controls: an invokable `activationHeld(bool)` on the controller (`ControlHost`, forwarded by wrappers) is called by `PieInputArea`, whose `activateHeld` property says the same: true while the activate input is down on an open pie, a gamepad's A included, for the hub highlight.
 - For tick-tock-pie-engine (IN-2): `PieController.pointerCancelled()`, clearing a press without choosing; `ControlHost` and home's wrapper forward it.
 - For tick-tock-home-search (HS-18, IN-1): the `pieInput` wrapper's `dismiss()` (or back until closed, which the area does without it) and an `input` property forwarded to the pie.
-- The matrix data is a shared interface (format version 11). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
+- The matrix data is a shared interface (format version 12). Changes to its format come here as pull requests, reviewed by tick-tock-shell; changes to rows follow the matrix document.
 - From tick-tock-controls: `ControlHost.aim(angle, tilt)`, `pull(amount)` and `step2(delta)`, called by name; and (format 4) a `pullAimed` property, true while the open pie's aimed slice is an enabled pull slice, so the trigger can pull it.
 - For hosts that open a pie outside a `PieInputArea` (the Table's widget pie): `ModuleInfo.modeFor(input)` for the `mode` to pass, and `ModuleInfo.holdTiming(input)`.
 - For hosts that time a press and hold (tick-tock-context-pies' title bar hook, the Timepiece): read the row's timing from `PieInputArea.holdTiming(input)` or `Matrix::holdTiming`, or the `hold` object in the installed `desktop-release1.json`.
