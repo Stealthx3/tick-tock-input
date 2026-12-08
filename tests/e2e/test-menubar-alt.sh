@@ -4,17 +4,16 @@
 #
 # The menu-bar Alt tap's KWin script (src/host/menubaralt), end to end in a
 # headless nested KWin, with a stand-in for tick-tock-context-pies' host
-# (ticktock-contextpies-standin, which logs ShowMenuBar calls). A test window
-# is the active window. Two sessions:
-#  - "plain": the script as installed. The test window exports no menu bar
-#    (hasApplicationMenu is false), so tapping Alt must call nothing;
-#  - "menu": the same script with exportsMenuBar() answering true, since a
-#    test window with an exported menu bar needs Plasma's appmenu. Alt tapped
-#    alone at (300, 200) must call ShowMenuBar(window, 300, 200) once, and
-#    Alt+Tab and Alt+F after it must call nothing more.
+# (ticktock-contextpies-standin, which logs ShowMenuBar calls). The active
+# window is a Qt Widgets app that keeps its menu bar in the window, as Qt apps
+# do in a Tick-Tock session (LW-72): it exports none, so KWin's
+# hasApplicationMenu is false, and the script, as installed, must still ask
+# the host. Alt tapped alone at (300, 200) must call ShowMenuBar(window, 300,
+# 200) once; Alt+Tab and Alt+F after it must call nothing more, nor Alt tapped
+# over an open Tick-Tock pie (IN-6).
 #
 # Usage: test-menubar-alt.sh <kwin script package folder> <ticktock-fake-input>
-#                            <ticktock-test-window> <ticktock-contextpies-standin>
+#                            <ticktock-test-menu-window> <ticktock-contextpies-standin>
 # TICKTOCK_TEST_KEEP=<dir> keeps the logs there.
 set -u
 # The live (not zombie) processes of process group $group: "pid name ...".
@@ -35,7 +34,7 @@ else
         if [ "${failed:-0}" = 1 ]; then
             kept="$PWD/failed-logs/$(basename "$0" .sh)"
             rm -rf "$kept"; mkdir -p "$kept"
-            for s in plain menu; do
+            for s in widgets; do
                 [ -d "$top/$s" ] || continue
                 mkdir -p "$kept/$s"
                 for f in "$top/$s"/*.log "$top/$s/result" "$top/$s/session.sh" "$top/$s/kwin.status"; do [ -f "$f" ] && cp "$f" "$kept/$s/"; done
@@ -64,10 +63,6 @@ run() {
     pkg="$home/data/kwin/scripts/$id"
     cp -r "$KWINSCRIPT" "$pkg"
     rm -f "$pkg/CMakeLists.txt"
-    if [ "$1" = menu ]; then
-        sed -i 's/return w\.hasApplicationMenu;/return true; \/\/ test: as if the window exported its menu bar/' "$pkg/contents/code/main.js"
-        grep -q 'return true; // test' "$pkg/contents/code/main.js" || { echo "FAIL: the test could not stub exportsMenuBar()"; exit 1; }
-    fi
     # A window switcher of the test's own, selected below: Alt+Tab goes
     # through KWin's TabBox (its grab, its walk, a drawn internal window) but
     # not through the stock thumbnail_grid, whose live window thumbnails need
@@ -129,6 +124,8 @@ echo "after_tap=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
 echo "after_alt_tab=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
 "$TT_FAKE" keydown 56 sleep 60 key 33 sleep 60 keyup 56 sleep 800
 echo "after_chords=$(tr '\n' ';' <"$h/calls.log" 2>/dev/null)" >>"$r"
+# Alt+F opened the app's own File menu: Esc (1) closes it and its bar's focus.
+"$TT_FAKE" key 1 sleep 200 key 1 sleep 400
 # A Tick-Tock pie open (its process owns org.ticktock.ActivePie): Alt tapped
 # alone opens no menu-bar pie over it (IN-6).
 "$TT_STANDIN" "$h/pie.log" --active-pie >"$h/pie-standin.log" 2>&1 &
@@ -189,28 +186,27 @@ SESSION
     [ -n "$left" ] && echo "left=$left" >>"$home/result"
 }
 
-run plain
-run menu
+run widgets
 
 ok=1
-for s in plain menu; do
+for s in widgets; do
     grep -q '^done=1$' "$top/$s/result" 2>/dev/null || { echo "FAIL: the $s session did not finish (KWin went away early?)"; ok=0; }
     grep -q '^kwin_alive=1$' "$top/$s/result" 2>/dev/null || { echo "FAIL: KWin was gone by the end of the $s session (the chord checks mean nothing then)"; ok=0; }
 done
-grep -h '^left=' "$top/plain/result" "$top/menu/result" 2>/dev/null | grep -q . && { echo "FAIL: left running after a session: $(grep -h '^left=' "$top/plain/result" "$top/menu/result")"; ok=0; }
-grep -q 'tick-tock-test-switcher shown' "$top/plain/kwin.log" 2>/dev/null || { echo "FAIL: Alt+Tab did not show the window switcher (plain)"; ok=0; }
-grep -q '^alpha=[1-9]' "$top/plain/result" 2>/dev/null || { echo "FAIL: the test window never became active (plain)"; ok=0; }
-grep -q '^after_tap=$' "$top/plain/result" 2>/dev/null || { echo "FAIL: Alt over a window with no exported menu bar called the host"; ok=0; }
-grep -q '^after_tap=ShowMenuBar window 300,200;$' "$top/menu/result" 2>/dev/null || { echo "FAIL: Alt tapped alone did not call ShowMenuBar(window, 300, 200) once"; ok=0; }
-grep -q '^after_chords=ShowMenuBar window 300,200;$' "$top/menu/result" 2>/dev/null \
-    || { grep -q '^after_chords=' "$top/menu/result" 2>/dev/null && echo "FAIL: Alt+Tab or Alt+F called ShowMenuBar" || echo "FAIL: no result after the chords (menu)"; ok=0; }
-grep -q '^over_pie=ShowMenuBar window 300,200;$' "$top/menu/result" 2>/dev/null || { echo "FAIL: Alt over an open Tick-Tock pie called ShowMenuBar again"; ok=0; }
+grep -h '^left=' "$top/widgets/result" 2>/dev/null | grep -q . && { echo "FAIL: left running after the session: $(grep -h '^left=' "$top/widgets/result")"; ok=0; }
+grep -q 'tick-tock-test-switcher shown' "$top/widgets/kwin.log" 2>/dev/null || { echo "FAIL: Alt+Tab did not show the window switcher"; ok=0; }
+grep -q '^alpha=[1-9]' "$top/widgets/result" 2>/dev/null || { echo "FAIL: the Qt Widgets window never became active"; ok=0; }
+grep -q '^after_tap=ShowMenuBar window 300,200;$' "$top/widgets/result" 2>/dev/null \
+    || { echo "FAIL: Alt tapped alone over a window that keeps its menu bar (hasApplicationMenu false) did not call ShowMenuBar(window, 300, 200) once (LW-72)"; ok=0; }
+grep -q '^after_chords=ShowMenuBar window 300,200;$' "$top/widgets/result" 2>/dev/null \
+    || { grep -q '^after_chords=' "$top/widgets/result" 2>/dev/null && echo "FAIL: Alt+Tab or Alt+F called ShowMenuBar" || echo "FAIL: no result after the chords"; ok=0; }
+grep -q '^over_pie=ShowMenuBar window 300,200;$' "$top/widgets/result" 2>/dev/null || { echo "FAIL: Alt over an open Tick-Tock pie called ShowMenuBar again"; ok=0; }
 if [ "$ok" = 1 ]; then
-    echo "ok: Alt tapped alone calls the menu-bar pie for a window that exports its menu bar, and only then"
+    echo "ok: Alt tapped alone asks for the menu-bar pie over a Qt Widgets window that keeps its bar, and only then"
     exit 0
 fi
 failed=1
-for s in plain menu; do
+for s in widgets; do
     echo "--- kwin ($s, last lines)"; grep -v '^dbus-daemon' "$top/$s/kwin.log" | tail -n 25
     echo "--- standin ($s)"; cat "$top/$s/standin.log" 2>/dev/null
 done

@@ -79,10 +79,14 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND (TARGET TickTockPieEngine
     # tick-tock-context-pies' host (format 6, rule 2.36).
     add_executable(ticktock-contextpies-standin e2e/contextpiesstandin.cpp)
     target_link_libraries(ticktock-contextpies-standin PRIVATE Qt6::DBus)
+    # A Qt Widgets app that keeps its menu bar in the window (LW-72).
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Widgets)
+    add_executable(ticktock-test-menu-window e2e/testmenuwindow.cpp)
+    target_link_libraries(ticktock-test-menu-window PRIVATE Qt6::Widgets)
     add_test(NAME tick-tock-input.e2e.menubar-alt
         COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/test-menubar-alt.sh"
             "${PROJECT_SOURCE_DIR}/src/host/menubaralt"
-            $<TARGET_FILE:ticktock-fake-input> $<TARGET_FILE:ticktock-test-window> $<TARGET_FILE:ticktock-contextpies-standin>)
+            $<TARGET_FILE:ticktock-fake-input> $<TARGET_FILE:ticktock-test-menu-window> $<TARGET_FILE:ticktock-contextpies-standin>)
     set_tests_properties(tick-tock-input.e2e.menubar-alt PROPERTIES LABELS e2e TIMEOUT 200 SKIP_RETURN_CODE 77)
 else()
     message(STATUS "tick-tock-input: the end-to-end test needs the host layer, kwin_wayland and the org.ticktock.pieengine QML module; skipped")
