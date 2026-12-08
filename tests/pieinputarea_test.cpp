@@ -136,6 +136,18 @@ public:
     }
 };
 
+// PieController's pointerCancelled() (IN-2).
+class MockCancelController : public MockPointerController
+{
+    Q_OBJECT
+
+public:
+    Q_INVOKABLE void pointerCancelled()
+    {
+        calls << QStringLiteral("pointerCancelled");
+    }
+};
+
 // A controller that knows what is aimed (version 9: the host's itemContext).
 class MockItemContextController : public MockController
 {
@@ -1052,6 +1064,48 @@ private Q_SLOTS:
         QVERIFY(other);
         QMetaObject::invokeMethod(other.get(), "modifierTapped", Q_ARG(QString, QStringLiteral("Meta")), Q_ARG(qreal, 10), Q_ARG(qreal, 10));
         QCOMPARE(plain.calls, QStringList({QStringLiteral("back"), QStringLiteral("back"), QStringLiteral("back")}));
+    }
+
+    void droppedStrokesAreCancelled()
+    {
+        // IN-2: a press that gets no release is cancelled in the engine, or
+        // it stays held: a second finger, and a still hold lifted.
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockCancelController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const auto strokes = [&] {
+            return pie.calls.filter(QRegularExpression(QStringLiteral("^pointer(Pressed|Released|Cancelled)")));
+        };
+
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50));
+        QTest::touchEvent(&window, screen.get()).stationary(0).press(1, QPoint(120, 50));
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(50, 50)).release(1, QPoint(120, 50));
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 50 50"), QStringLiteral("pointerCancelled")}));
+
+        pie.calls.clear();
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(60, 60));
+        QTest::qWait(650);
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(60, 60));
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 60 60"), QStringLiteral("pointerCancelled")}));
+        QCOMPARE(pie.calls.last(), QStringLiteral("back")); // then the item's context, or back
+
+        // The surface hidden mid-press (IN-3's paths): the engine's press is
+        // cancelled too.
+        pie.calls.clear();
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(70, 70));
+        area->setVisible(false);
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 70 70"), QStringLiteral("pointerCancelled")}));
+        area->setVisible(true);
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(70, 70));
+        area->setParentItem(nullptr);
     }
 
     void zoomSettingsFromTicktockrc()

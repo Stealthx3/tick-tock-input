@@ -79,6 +79,7 @@ void PieInputArea::setController(QObject *controller)
         dropActivate(); // tells the old controller; the press is not the new one's
         disconnect(m_openWatch);
         m_controller = controller;
+        m_enginePressed = false; // a press made on the old one is not the new one's
         m_controllerOpen = pieOpen();
         if (controller) {
             // Any controller with a notifying `open` (PieController, ControlHost,
@@ -331,6 +332,19 @@ void PieInputArea::dropActivate()
     updateActivateHeld();
 }
 
+void PieInputArea::cancelPointer()
+{
+    // IN-2: without it the engine stays "held" (its pull slice follows the
+    // pointer with no button down) until the next release.
+    if (!m_enginePressed) {
+        return; // no press of ours is waiting for its release
+    }
+    m_enginePressed = false;
+    if (controllerHas("pointerCancelled()")) {
+        QMetaObject::invokeMethod(m_controller, "pointerCancelled");
+    }
+}
+
 void PieInputArea::cancelStrokes(const QStringList &inputs)
 {
     const bool all = inputs.isEmpty();
@@ -368,6 +382,7 @@ void PieInputArea::controllerOpenChanged()
     }
     m_controllerOpen = open;
     if (!open) {
+        m_enginePressed = false; // a closed pie holds no press
         // Closed: a key or button still down never chooses on the next pie
         // (the pie navigation rule), and a touch held here summons nothing.
         cancelStrokes();
@@ -378,6 +393,7 @@ void PieInputArea::mouseUngrabEvent()
 {
     // Another item took the pointer, or the press ended (then nothing is left
     // to forget): its release will not come here.
+    cancelPointer(); // taken mid-press: the engine's press gets no release (IN-2)
     cancelStrokes({QStringLiteral("mouse"), QStringLiteral("touchpad"), QStringLiteral("pen")});
 }
 
@@ -387,6 +403,7 @@ void PieInputArea::touchUngrabEvent()
     // already ended; only a grab taken away while fingers are down ends the
     // stroke without a TouchEnd.
     if (m_touchesDown > 0 && !m_touchLifted) {
+        cancelPointer(); // IN-2
         cancelStrokes({QStringLiteral("touch-screen")});
     }
 }
@@ -452,9 +469,11 @@ void PieInputArea::apply(const Intent &i)
         break;
     case IntentKind::Press:
         QMetaObject::invokeMethod(c, "pointerPressed", Q_ARG(qreal, i.x), Q_ARG(qreal, i.y));
+        m_enginePressed = true;
         break;
     case IntentKind::Release:
         QMetaObject::invokeMethod(c, "pointerReleased", Q_ARG(qreal, i.x), Q_ARG(qreal, i.y));
+        m_enginePressed = false;
         break;
     case IntentKind::Step:
         QMetaObject::invokeMethod(c, "step", Q_ARG(int, i.delta));
@@ -880,6 +899,8 @@ void PieInputArea::touchEvent(QTouchEvent *e)
                 // A control's own drag ends here; a pie's stroke is dropped
                 // instead, since releasing it would choose a slice.
                 route({"touch-screen", "release", "", a.x(), a.y(), 0});
+            } else if (pieOpen()) {
+                cancelPointer();
             }
         } else {
             qreal turn = angle - m_touchAngle;
@@ -933,6 +954,7 @@ void PieInputArea::touchEvent(QTouchEvent *e)
         if (held && pieOpen()) {
             // Held still on an open pie and lifted where it was: the hold
             // cancels, and its release chooses nothing.
+            cancelPointer();
             route({"touch-screen", "hold", "", m_touchStart.x(), m_touchStart.y(), 0});
             break;
         }
@@ -1108,6 +1130,7 @@ void PieInputArea::itemChange(ItemChange change, const ItemChangeData &value)
     if ((change == ItemVisibleHasChanged || change == ItemEnabledHasChanged) && !value.boolValue) {
         // Hidden or disabled mid-stroke: Qt Quick ungrabs, and no release or
         // TouchEnd comes. A running hold must not summon from a hidden area.
+        cancelPointer(); // the engine's press, if any, gets no release (IN-2)
         cancelStrokes();
     }
     QQuickItem::itemChange(change, value);

@@ -182,6 +182,9 @@ private:
     /// Publishes the router's activateHeld when it changed.
     void updateActivateHeld();
     void dropActivate();
+    /// The engine's press will get no release (a touch hold lifted, a second
+    /// finger): PieController.pointerCancelled() clears it without choosing.
+    void cancelPointer();
     /// The releases of the strokes in progress will not come here, or no
     /// longer belong to the pie they began on: forget them (the hold timer,
     /// two fingers, pinch leftovers, the router's held presses). `inputs`
@@ -220,6 +223,7 @@ private:
     bool movedTo(QPointF p);
 
     QPointer<QObject> m_controller;
+    bool m_enginePressed = false; ///< The controller got a pointerPressed whose release has not come: cancelPointer() ends it.
     QPointer<QQuickWindow> m_penWindow; ///< The window whose tablet events are watched.
     bool m_penDown = false; ///< A pen press here is not let go yet: its moves and release are this area's.
     QMetaObject::Connection m_openWatch; ///< To the controller's `open` notify signal.
