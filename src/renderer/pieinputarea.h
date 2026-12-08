@@ -157,6 +157,7 @@ protected:
     bool event(QEvent *event) override;
     void timerEvent(QTimerEvent *event) override;
     void itemChange(ItemChange change, const ItemChangeData &value) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void mouseUngrabEvent() override;
     void touchUngrabEvent() override;
 
@@ -199,6 +200,13 @@ private:
     /// The key as the matrix's keyboard row names it ("Ctrl++", "Enter").
     static QString keyControl(const QKeyEvent *event);
     void notePointer(QPointF p);
+    /// A pen's tablet event over this area (IN-19): Qt Quick gives tablet
+    /// events only to pointer handlers, so the area takes them from its
+    /// window. Returns whether the event is held.
+    bool penEvent(QTabletEvent *event);
+    /// The input a hover came from. Qt Quick makes hover from its own idea of
+    /// the mouse, so after the touchpad a hover still counts as the touchpad.
+    QString hoverDevice(const QHoverEvent *event) const;
     /// Adds a pinch's change in scale, in log scale (ln of the ratio), to
     /// `acc` and routes each whole notch as `device`'s pinch at `at` (IN-9:
     /// growing to x2 and shrinking to x0.5 are as many notches).
@@ -216,6 +224,8 @@ private:
 
     QPointer<QObject> m_controller;
     bool m_enginePressed = false; ///< The controller got a pointerPressed whose release has not come: cancelPointer() ends it.
+    QPointer<QQuickWindow> m_penWindow; ///< The window whose tablet events are watched.
+    bool m_penDown = false; ///< A pen press here is not let go yet: its moves and release are this area's.
     QMetaObject::Connection m_openWatch; ///< To the controller's `open` notify signal.
     bool m_controllerOpen = false; ///< `open` as last seen.
     QString m_matrixPath;

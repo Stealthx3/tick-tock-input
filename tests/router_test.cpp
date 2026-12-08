@@ -322,6 +322,14 @@ private Q_SLOTS:
         QCOMPARE(int(i.kind), int(IntentKind::Twist));
         QCOMPARE(i.amount, -15.0);
         QCOMPARE(int(one(ev("touchpad", "scroll", "", 10, 10, 0.5), true).kind), int(IntentKind::Turn));
+        // LW-46: Ctrl and a pointer the compositor calls a touchpad zoom, as the wheel.
+        QCOMPARE(int(one(ev("touchpad", "scroll", "Ctrl", 10, 10, 1), true).kind), int(IntentKind::Zoom));
+        QCOMPARE(int(one(ev("touchpad", "scroll", "Ctrl", 10, 10, 1), false).kind), int(IntentKind::Zoom));
+        {
+            InputRouter clock(desktop());
+            const auto out = clock.handle(ev("touchpad", "scroll", "Ctrl", 10, 10, 1), PieState{false, false, false, true});
+            QCOMPARE(kinds(out), QStringLiteral("Zoom"));
+        }
         QCOMPARE(int(one(ev("touch-screen", "rotate", "", 10, 10, 30), true).kind), int(IntentKind::Twist));
         i = one(ev("keyboard", "key", "Up"), true);
         QCOMPARE(int(i.kind), int(IntentKind::Step));

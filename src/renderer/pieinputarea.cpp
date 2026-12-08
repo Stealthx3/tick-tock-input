@@ -10,6 +10,8 @@
 #include <QKeySequence>
 #include <QNativeGestureEvent>
 #include <QPointingDevice>
+#include <QQuickWindow>
+#include <QTabletEvent>
 
 #include <algorithm>
 #include <cmath>
@@ -356,6 +358,9 @@ void PieInputArea::cancelStrokes(const QStringList &inputs)
     if (all) {
         m_pinch = 0;
         m_hostPinch = 0;
+    }
+    if (all || inputs.contains(QLatin1String("pen"))) {
+        m_penDown = false; // the pen's moves and lift are no longer this area's
     }
     resetTwoFinger(); // a gesture cut short leaves no lock to twist or zoom (IN-7)
     if (m_router) {
@@ -756,6 +761,19 @@ void PieInputArea::mouseMoveEvent(QMouseEvent *e)
     e->accept();
 }
 
+QString PieInputArea::hoverDevice(const QHoverEvent *e) const
+{
+    const QString d = deviceOf(e);
+    // Hover carries Qt Quick's mouse, whichever pointer moved (IN-20). A
+    // Wayland client cannot tell a touchpad's pointer from a mouse's anyway:
+    // once a touchpad was used, its hover stays the touchpad's, until a
+    // press, a wheel or a key says otherwise.
+    if (d == QLatin1String("mouse") && activeInput() == QLatin1String("touchpad")) {
+        return QStringLiteral("touchpad");
+    }
+    return d;
+}
+
 void PieInputArea::hoverEnterEvent(QHoverEvent *e)
 {
     notePointer(e->position());
@@ -765,7 +783,7 @@ void PieInputArea::hoverEnterEvent(QHoverEvent *e)
         e->accept();
         return;
     }
-    route({deviceOf(e).toStdString(), "move", "", e->position().x(), e->position().y(), 0});
+    route({hoverDevice(e).toStdString(), "move", "", e->position().x(), e->position().y(), 0});
     e->accept();
 }
 
@@ -778,8 +796,65 @@ void PieInputArea::hoverMoveEvent(QHoverEvent *e)
         e->accept();
         return;
     }
-    route({deviceOf(e).toStdString(), "move", "", e->position().x(), e->position().y(), 0});
+    route({hoverDevice(e).toStdString(), "move", "", e->position().x(), e->position().y(), 0});
     e->accept();
+}
+
+bool PieInputArea::penEvent(QTabletEvent *e)
+{
+    // Not over a list (its rows and drag take the pen), and only where this
+    // area is, unless a press here is still down.
+    if (!isVisible() || !isEnabled() || m_overList) {
+        m_penDown = false;
+        return false;
+    }
+    const QPointF p = mapFromScene(e->scenePosition());
+    if (!m_penDown && !contains(p)) {
+        return false;
+    }
+    const bool open = pieOpen();
+    const std::string button = buttonOf(QStringLiteral("pen"), e->button()).toStdString();
+    bool held = false;
+    switch (e->type()) {
+    case QEvent::TabletPress:
+        m_lastPointer = p;
+        notePointer(p);
+        held = route({"pen", "press", button, p.x(), p.y(), 0}) || open;
+        m_penDown = held;
+        break;
+    case QEvent::TabletRelease:
+        if (!m_penDown) {
+            return open;
+        }
+        m_lastPointer = p;
+        route({"pen", "release", button, p.x(), p.y(), 0});
+        m_penDown = e->buttons() != Qt::NoButton;
+        held = true;
+        break;
+    case QEvent::TabletMove:
+        notePointer(p);
+        // A pen hovering over a closed surface is not held: what lies below keeps it.
+        held = open || m_penDown;
+        if (movedTo(p)) {
+            route({"pen", "move", "", p.x(), p.y(), 0});
+        }
+        break;
+    default:
+        return false;
+    }
+    if (held) {
+        e->accept();
+    }
+    return held;
+}
+
+bool PieInputArea::eventFilter(QObject *watched, QEvent *e)
+{
+    if (watched == m_penWindow
+        && (e->type() == QEvent::TabletPress || e->type() == QEvent::TabletMove || e->type() == QEvent::TabletRelease)) {
+        return penEvent(static_cast<QTabletEvent *>(e));
+    }
+    return QQuickItem::eventFilter(watched, e);
 }
 
 void PieInputArea::touchEvent(QTouchEvent *e)
@@ -1039,6 +1114,16 @@ bool PieInputArea::event(QEvent *e)
 
 void PieInputArea::itemChange(ItemChange change, const ItemChangeData &value)
 {
+    if (change == ItemSceneChange) {
+        if (m_penWindow) {
+            m_penWindow->removeEventFilter(this);
+        }
+        m_penWindow = value.window;
+        m_penDown = false;
+        if (m_penWindow) {
+            m_penWindow->installEventFilter(this);
+        }
+    }
     if (change == ItemVisibleHasChanged && value.boolValue) {
         m_pointerSeen = false; // learn the pointer again each time the pie surface appears
     }
