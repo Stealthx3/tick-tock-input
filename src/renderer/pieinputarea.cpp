@@ -348,6 +348,7 @@ void PieInputArea::cancelPointer()
 void PieInputArea::cancelStrokes(const QStringList &inputs)
 {
     const bool all = inputs.isEmpty();
+    qCDebug(lcInput) << "strokes cancelled:" << (all ? QStringList{QStringLiteral("all")} : inputs) << "touch hold was" << (m_holdArmed ? "armed" : "not armed");
     if (all || inputs.contains(QLatin1String("touch-screen"))) {
         m_holdTimer.stop();
         m_holdArmed = false;
@@ -381,6 +382,7 @@ void PieInputArea::controllerOpenChanged()
         return;
     }
     m_controllerOpen = open;
+    qCDebug(lcInput) << "controller open" << open;
     if (!open) {
         m_enginePressed = false; // a closed pie holds no press
         // Closed: a key or button still down never chooses on the next pie
@@ -403,6 +405,7 @@ void PieInputArea::touchUngrabEvent()
     // already ended; only a grab taken away while fingers are down ends the
     // stroke without a TouchEnd.
     if (m_touchesDown > 0 && !m_touchLifted) {
+        qCDebug(lcInput) << "touch grab taken away with" << m_touchesDown << "finger(s) down";
         cancelPointer(); // IN-2
         cancelStrokes({QStringLiteral("touch-screen")});
     }
@@ -956,6 +959,8 @@ void PieInputArea::touchEvent(QTouchEvent *e)
         // when they were handled: on a busy machine the timer can come
         // before a quick tap's lift, or after a hold's (SH-C3).
         const bool held = m_holdArmed && !m_holdSummoned && touchHeldFor(e) >= touchHoldMs();
+        qCDebug(lcInput) << "touch lifted after" << touchHeldFor(e) << "ms (timestamps" << m_touchBeginTime << e->timestamp() << ")"
+                         << (m_holdArmed ? "armed" : "not armed") << (m_holdSummoned ? "summoned" : "") << "pie open" << pieOpen() << "-> hold" << held;
         m_holdArmed = false;
         if (held && pieOpen()) {
             // Held still on an open pie and lifted where it was: the hold
@@ -982,6 +987,7 @@ void PieInputArea::timerEvent(QTimerEvent *e)
 {
     if (e->timerId() == m_holdTimer.timerId()) {
         m_holdTimer.stop();
+        qCDebug(lcInput) << "touch hold timer: pie open" << pieOpen() << (m_holdArmed ? "armed" : "not armed");
         if (pieOpen() || !m_holdArmed) {
             // On an open pie a hold only counts once it is lifted without
             // moving (TouchEnd, by the events' times); one that moves on is
@@ -1136,6 +1142,7 @@ void PieInputArea::itemChange(ItemChange change, const ItemChangeData &value)
     if ((change == ItemVisibleHasChanged || change == ItemEnabledHasChanged) && !value.boolValue) {
         // Hidden or disabled mid-stroke: Qt Quick ungrabs, and no release or
         // TouchEnd comes. A running hold must not summon from a hidden area.
+        qCDebug(lcInput) << (change == ItemVisibleHasChanged ? "hidden" : "disabled");
         cancelPointer(); // the engine's press, if any, gets no release (IN-2)
         cancelStrokes();
     }
