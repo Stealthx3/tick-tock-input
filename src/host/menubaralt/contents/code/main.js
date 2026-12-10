@@ -12,18 +12,22 @@
 // The receiver is tick-tock-context-pies' host:
 // org.ticktock.ContextPies.ShowMenuBar(s window, i x, i y) -> b, with KWin's
 // internalId of the window and the pointer in global logical coordinates.
-// A window that exports no menu bar keeps Alt as its own: no call.
+// Any normal window is asked (LW-72): in a Tick-Tock session Qt apps keep
+// their menu bars in the window (tick-tock-context-pies reads them there), so
+// KWin's hasApplicationMenu is false for them. The host answers false when the
+// window has no menu bar at all, and Alt stays the app's. Panels, the desktop,
+// docks and other special windows are not asked.
 // With a Tick-Tock pie open (its process owns org.ticktock.ActivePie, the
 // engine's one-pie rule) Alt opens nothing over it (IN-6): KWin may still call
 // the app under a layer-shell pie the active window.
 
-function exportsMenuBar(w) {
-    return w.hasApplicationMenu;
+function mayHaveMenuBar(w) {
+    return w.hasApplicationMenu || w.normalWindow;
 }
 
 registerShortcut("tick-tock-menubar-pie", "Tick-Tock: open the menu bar pie", "Alt", function () {
     const w = workspace.activeWindow;
-    if (!w || !exportsMenuBar(w)) {
+    if (!w || !mayHaveMenuBar(w)) {
         return;
     }
     const p = workspace.cursorPos;
