@@ -405,11 +405,8 @@ void PieInputArea::touchUngrabEvent()
     // already ended; only a grab taken away while fingers are down ends the
     // stroke without a TouchEnd.
     if (m_touchesDown > 0 && !m_touchLifted) {
-<<<<<<< HEAD
         qCDebug(lcInput) << "touch grab taken away with" << m_touchesDown << "finger(s) down";
-=======
         cancelPointer(); // IN-2
->>>>>>> origin/main
         cancelStrokes({QStringLiteral("touch-screen")});
     }
 }
@@ -1145,11 +1142,8 @@ void PieInputArea::itemChange(ItemChange change, const ItemChangeData &value)
     if ((change == ItemVisibleHasChanged || change == ItemEnabledHasChanged) && !value.boolValue) {
         // Hidden or disabled mid-stroke: Qt Quick ungrabs, and no release or
         // TouchEnd comes. A running hold must not summon from a hidden area.
-<<<<<<< HEAD
         qCDebug(lcInput) << (change == ItemVisibleHasChanged ? "hidden" : "disabled");
-=======
         cancelPointer(); // the engine's press, if any, gets no release (IN-2)
->>>>>>> origin/main
         cancelStrokes();
     }
     QQuickItem::itemChange(change, value);
