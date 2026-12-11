@@ -6,11 +6,13 @@
 #include "ticktock-input.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QLoggingCategory>
 #include <QKeySequence>
 #include <QNativeGestureEvent>
 #include <QPointingDevice>
 #include <QQuickWindow>
+#include <QStandardPaths>
 #include <QTabletEvent>
 
 #include <algorithm>
@@ -54,6 +56,7 @@ PieInputArea::PieInputArea(QQuickItem *parent)
     // page changes them (KConfig's change notification).
     InputSettings::self()->sharedConfig()->reparseConfiguration();
     InputSettings::self()->load();
+    m_settingsTime = QFileInfo(settingsPath()).lastModified();
     m_watcher = KConfigWatcher::create(InputSettings::self()->sharedConfig());
     connect(m_watcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group) {
         if (group.name() == QLatin1String("Input")) {
@@ -167,6 +170,26 @@ void PieInputArea::loadMatrix()
     m_router = std::make_unique<InputRouter>(std::move(*r.matrix));
     applySettings();
     Q_EMIT matrixChanged();
+}
+
+QString PieInputArea::settingsPath()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QLatin1String("/ticktockrc");
+}
+
+void PieInputArea::rereadSettingsIfChanged()
+{
+    // KConfig's change notification can be lost (kwriteconfig6 --notify exits
+    // before it goes out; with no system bus it never does): the file is
+    // checked as a setting is about to matter, and read again if it changed.
+    const QDateTime t = QFileInfo(settingsPath()).lastModified();
+    if (t == m_settingsTime) {
+        return;
+    }
+    m_settingsTime = t;
+    InputSettings::self()->sharedConfig()->reparseConfiguration();
+    InputSettings::self()->load();
+    applySettings();
 }
 
 void PieInputArea::applySettings()
@@ -413,6 +436,9 @@ void PieInputArea::touchUngrabEvent()
 
 bool PieInputArea::route(const RawEvent &raw)
 {
+    if (raw.event == "scroll" || raw.event == "pinch" || raw.event == "trigger" || raw.event == "key") {
+        rereadSettingsIfChanged(); // the zoom switches (ticktockrc [Input])
+    }
     if (!m_router) {
         loadMatrix();
         if (!m_router) {

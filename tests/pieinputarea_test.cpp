@@ -1127,6 +1127,19 @@ private Q_SLOTS:
         auto again = makeArea(&pie);
         ctrlWheel(again.get(), 1);
         QVERIFY(pie.calls.contains(QStringLiteral("zoomBy 1")));
+
+        // Written with no change notification (as when kwriteconfig6
+        // --notify's signal is lost): the area that is already there reads
+        // the file again as the setting comes to matter.
+        pie.calls.clear();
+        QTest::qWait(20); // a later modification time
+        write(false);
+        ctrlWheel(again.get(), 1);
+        QVERIFY(!pie.calls.contains(QStringLiteral("zoomBy 1")));
+        QTest::qWait(20);
+        write(true);
+        ctrlWheel(again.get(), 1);
+        QVERIFY(pie.calls.contains(QStringLiteral("zoomBy 1")));
     }
 
     void metaAltTOpensTheStatusPie()

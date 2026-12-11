@@ -21,6 +21,7 @@
 #include <KConfigWatcher>
 
 #include <QBasicTimer>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QPointer>
@@ -231,7 +232,13 @@ private:
     QString m_matrixPath;
     QStringList m_extraMatrixPaths;
     void applySettings();
+    /// ticktockrc in the user's config folder.
+    static QString settingsPath();
+    /// Reads ticktockrc again if the file changed since it was last read: the
+    /// change notification alone can be lost.
+    void rereadSettingsIfChanged();
     KConfigWatcher::Ptr m_watcher;
+    QDateTime m_settingsTime; ///< ticktockrc's modification time when last read.
     bool m_onTimepiece = false;
     bool m_activateHeld = false;
     bool m_overList = false;
