@@ -15,6 +15,10 @@ list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 
 include(KDEInstallDirs6)
 include(KDECompilerSettings NO_POLICY_SCOPE)
+# Strict string casts for every target here, tests included, whatever ECM's
+# settings level: Arch CI then catches what only Debian 13 caught before
+# (timepiece#125, pie-engine#100).
+add_compile_definitions(QT_NO_CAST_FROM_ASCII QT_NO_CAST_TO_ASCII QT_NO_URL_CAST_FROM_STRING)
 if(PROJECT_IS_TOP_LEVEL)
     # Global settings (uninstall target, output folders) belong to the top level
     # only; tick-tock-shell includes this project with FetchContent.

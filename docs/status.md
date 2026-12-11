@@ -1,5 +1,7 @@
 # Status
 
+Per-PR entries are in docs/status/, newest first by file name.
+
 ## Milestone M1 (first test): done, merged (#2)
 
  Exit check, *a pie opens at the cursor on Meta and switches windows in the nested kwin_wayland session, with no KWin plugin*: **passed** in the lab, on Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04), as `tick-tock-input.e2e.first-test` in tick-tock-shell's integration build. The test opens two windows, moves the pointer to (500, 400) and taps Meta through KWin's fake-input protocol; the pie opens at exactly (500, 400); a loose flick toward one window's slice, far past the drawn pie, and a click activate that window.
