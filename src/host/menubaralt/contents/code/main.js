@@ -3,7 +3,7 @@
 //
 // The summon-menu-bar intent of the input matrix (format 6, keyboard row:
 // key-tap Alt): Alt tapped alone opens the active app's menu bar as a pie at
-// the pointer, for apps that export it (artbook rule 2.36). A modifier-only
+// the pointer, for apps that have one (artbook rule 2.36; see LW-72 below). A modifier-only
 // global shortcut fires only when Alt is pressed and released with no other
 // key, so Alt+Tab, Alt+F3 and the pie's Alt quick-selects stay as they are.
 // The app sees the Alt press and release too (KWin knows it was a tap only at
