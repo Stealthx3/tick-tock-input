@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 # Accessibility (release plan 7.1) and crash safety (7.2)
 
-tick-tock-input has no interface of its own: no window, item or text to give an accessible role. What it owes accessibility is that every pie can be driven **without a pointer**, so a screen-reader user, who works from the keyboard, reaches every function. Checked on 2026-12-06 against `data/desktop-release1.json` (format 10).
+tick-tock-input has no interface of its own: no window, item or text to give an accessible role. What it owes accessibility is that every pie can be driven **without a pointer**, so a screen-reader user, who works from the keyboard, reaches every function. Checked on 2026-12-06 against `data/desktop-release1.json` (format 10), and again on 2026-12-11 (phase 7, second pass) against format 12.
 
 ## Keyboard only (the keyboard row)
 
@@ -13,7 +13,8 @@ tick-tock-input has no interface of its own: no window, item or text to give an 
 | --- | --- | --- |
 | Summon home | tap Meta (at the pointer) | router `everyRowGoesHomeWithMeta` |
 | Summon the context pie of the focus or caret | Menu key, Shift+F10 | router `table` |
-| Summon the focused app's menu bar | Alt tapped alone, for apps that export it (KWin script `menubaralt`) | router `table`; hand check 14 |
+| Summon the focused app's menu bar | Alt tapped alone, in any normal window with a menu bar, exported or in the window (KWin script `menubaralt`, LW-72) | router `table`, area `altTapOpensTheMenuBar`, e2e.menubar-alt; hand checks 14 and 45 |
+| Summon the status pie | Meta+Alt+T, no pie open (format 12) | router and area `metaAltTOpensTheStatusPie`; hand check 43 |
 | Aim | Right and Down step clockwise, Left and Up counterclockwise, around the ring; no pointer needed | router `table`, area `plainPieController` |
 | Select | Enter or keypad Enter, as it is let go (a tap, or hold, step and let go) | router `activateOnRelease` |
 | Item context | Menu or Shift+F10 on an open pie | router `itemContext` |
@@ -36,6 +37,6 @@ Input runs code in the compositor in two places, both **declarative KWin scripts
 - `menubaralt` (a JavaScript script; one `registerShortcut` handler for Alt, which calls tick-tock-context-pies over D-Bus);
 - `overlaygesture` (a QML script; a `PinchGestureHandler` that calls the Table over D-Bus).
 
-Both run in KWin's script engine. An exception or a failed D-Bus call is caught and logged by the engine (the QML script handles `onFailed` with a warning; the JavaScript handler returns when there is no menu bar), and a D-Bus call to a process that is not running only fails the call. Neither script holds state, loops or allocates native resources, so a failure of the receiving process (a crashed context-pies or Table) or a script error cannot take KWin down. To switch either off, set `[Plugins] tick-tock-menubar-altEnabled=false` or `tick-tock-overlay-gestureEnabled=false` in kwinrc; KWin's own shortcuts (Alt+Tab, Meta+Tab) are not touched by them. The one compiled KWin component of Tick-Tock, the title bar hook, belongs to tick-tock-context-pies, not to this repository.
+Both run in KWin's script engine. An exception or a failed D-Bus call is caught and logged by the engine (the QML script handles `onFailed` with a warning; the JavaScript handler returns for a window that is not a normal window, and while a pie is open), and a D-Bus call to a process that is not running only fails the call. Neither script holds state, loops or allocates native resources, so a failure of the receiving process (a crashed context-pies or Table) or a script error cannot take KWin down. To switch either off, set `[Plugins] tick-tock-menubar-altEnabled=false` or `tick-tock-overlay-gestureEnabled=false` in kwinrc; KWin's own shortcuts (Alt+Tab, Meta+Tab) are not touched by them. The one compiled KWin component of Tick-Tock, the title bar hook, belongs to tick-tock-context-pies, not to this repository.
 
 tick-tock-first-test, the host in `src/host/firsttest`, is a separate application process; the renderer and core code run inside the other components' processes, which carry their own crash recovery.
