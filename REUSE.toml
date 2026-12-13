@@ -7,3 +7,10 @@ path = ["**.md", "**.txt", "**.json", ".gitignore", "REUSE.toml", "scripts/pii-s
 precedence = "aggregate"
 SPDX-FileCopyrightText = "Tick-Tock contributors"
 SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# README screenshots: captured from the running release candidate.
+[[annotations]]
+path = ["docs/readme/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Tick-Tock contributors"
+SPDX-License-Identifier = "GPL-2.0-or-later"
