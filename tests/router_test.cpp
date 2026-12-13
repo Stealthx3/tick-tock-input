@@ -541,6 +541,32 @@ private Q_SLOTS:
         QCOMPARE(kinds(pad.handle(ev("controller", "press", "B"), true)), QStringLiteral("Back"));
     }
 
+    // The maintainer's decision of 13 December 2026: right-click (and the
+    // touchpad's two-finger tap) on an open control, such as the A-Z reel,
+    // goes back; on an open pie with no control it still gives the aimed
+    // item's context. The Menu key, Shift+F10, the barrel and a touch hold
+    // keep the item's context on a control too.
+    void rightClickOnAControlGoesBack()
+    {
+        InputRouter r(desktop(), "mouse");
+        r.handle(ev("mouse", "press", "right", 120, 80), true, true);
+        auto out = r.handle(ev("mouse", "release", "right", 120, 80), true, true);
+        QCOMPARE(kinds({out.back()}), QStringLiteral("Back"));
+        QVERIFY(!kinds(out).contains(QStringLiteral("ItemContext")));
+        r.handle(ev("touchpad", "press", "right", 120, 80), true, true);
+        out = r.handle(ev("touchpad", "release", "right", 120, 80), true, true);
+        QCOMPARE(kinds({out.back()}), QStringLiteral("Back"));
+        // No control open: the item's context, as before.
+        r.handle(ev("mouse", "press", "right", 120, 80), true, false);
+        out = r.handle(ev("mouse", "release", "right", 120, 80), true, false);
+        QCOMPARE(kinds({out.back()}), QStringLiteral("ItemContext"));
+        // Keyboard, pen and touch still reach the marked item's context on a control.
+        QCOMPARE(kinds({r.handle(ev("keyboard", "key", "Menu"), true, true).back()}), QStringLiteral("ItemContext"));
+        QCOMPARE(kinds({r.handle(ev("keyboard", "key", "Shift+F10"), true, true).back()}), QStringLiteral("ItemContext"));
+        QCOMPARE(kinds({r.handle(ev("pen", "press", "barrel", 120, 80), true, true).back()}), QStringLiteral("ItemContext"));
+        QCOMPARE(kinds({r.handle(ev("touch-screen", "hold", "", 120, 80), true, true).back()}), QStringLiteral("ItemContext"));
+    }
+
     // The settings' zoom switches (ticktockrc [Input], check 6.4).
     void zoomSwitches()
     {
