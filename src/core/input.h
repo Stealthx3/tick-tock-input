@@ -58,6 +58,7 @@ enum class IntentKind {
     ScrollList, ///< Scroll the list under the input by `amount` in the unit `text` ("rows", "pixels", "pages", "ends"); positive toward older (version 7).
     Dismiss, ///< Close the open pie whole, from any level, as Esc pressed until it closes (version 11).
     SummonStatus, ///< Open the Timepiece's status pie (TP-15; version 12).
+    StepStop, ///< To an open control's next or previous stop, `delta` +1 or -1 (Tab, Shift+Tab; version 13).
 };
 
 struct Intent {
@@ -124,7 +125,7 @@ struct Matrix {
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";
-inline constexpr int MatrixFormatVersion = 12;
+inline constexpr int MatrixFormatVersion = 13;
 
 struct MatrixReadResult {
     std::optional<Matrix> matrix;

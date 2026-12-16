@@ -586,6 +586,13 @@ void PieInputArea::apply(const Intent &i)
             QMetaObject::invokeMethod(c, "step", Q_ARG(int, i.delta));
         }
         break;
+    case IntentKind::StepStop:
+        // Version 13: a controller without stops ignores Tab. It is no step:
+        // the value must not move. The key stays held by the pie.
+        if (controllerHas("stepStop(int)")) {
+            QMetaObject::invokeMethod(c, "stepStop", Q_ARG(int, i.delta));
+        }
+        break;
     case IntentKind::Overlay:
     case IntentKind::SummonMenuBar:
     case IntentKind::ScrollList:
@@ -1037,7 +1044,12 @@ QString PieInputArea::keyControl(const QKeyEvent *e)
     // A symbol that takes Shift to type (plus on a US layout is Shift+=) is
     // that symbol: Shift is how it was typed, not part of the combination.
     // Letters, digits, space and the named keys (Shift+F10, Shift+Tab) keep it.
-    const int key = e->key();
+    // Shift+Tab arrives as a key of its own, Backtab: it is Tab with Shift.
+    const bool backtab = e->key() == Qt::Key_Backtab;
+    if (backtab) {
+        mods |= Qt::ShiftModifier;
+    }
+    const int key = backtab ? int(Qt::Key_Tab) : e->key();
     const bool symbol = key > Qt::Key_Space && key <= Qt::Key_AsciiTilde && !(key >= Qt::Key_0 && key <= Qt::Key_9) && !(key >= Qt::Key_A && key <= Qt::Key_Z);
     if (symbol) {
         mods &= ~Qt::ShiftModifier;

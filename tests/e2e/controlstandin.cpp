@@ -1,0 +1,136 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// ticktock-control-standin <stops|plain|pie> <log file>: a pie surface as the
+// hosts make it (a full-screen layer-shell overlay with the keyboard to
+// itself) with a PieInputArea on a stand-in controller, for real keys in a
+// nested session. The controller has a control open with stops (as the music
+// control's player pills), one without (no stepStop(), as a dial), or no
+// control at all (a plain pie). Each call it gets is a line in the log file,
+// as are "ready" and "leak <key>" for a key the area let through.
+
+#include <QFile>
+#include <QGuiApplication>
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQuickWindow>
+
+#include <LayerShellQt/Window>
+
+#include <memory>
+
+class Standin : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool open READ isOpen CONSTANT)
+    Q_PROPERTY(bool controlActive READ controlActive CONSTANT)
+
+public:
+    Standin(bool control, const QString &log)
+        : m_control(control)
+        , m_log(log)
+    {
+    }
+    bool isOpen() const
+    {
+        return true;
+    }
+    bool controlActive() const
+    {
+        return m_control;
+    }
+    Q_INVOKABLE void step(int delta)
+    {
+        write(QStringLiteral("step %1").arg(delta));
+    }
+    Q_INVOKABLE void step2(int delta)
+    {
+        write(QStringLiteral("step2 %1").arg(delta));
+    }
+    Q_INVOKABLE void select()
+    {
+        write(QStringLiteral("select"));
+    }
+    Q_INVOKABLE void back()
+    {
+        write(QStringLiteral("back"));
+    }
+    Q_INVOKABLE void write(const QString &line)
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write((line + QLatin1Char('\n')).toUtf8());
+        }
+    }
+
+private:
+    const bool m_control;
+    const QString m_log;
+};
+
+class StandinWithStops : public Standin
+{
+    Q_OBJECT
+
+public:
+    using Standin::Standin;
+    Q_INVOKABLE void stepStop(int delta)
+    {
+        write(QStringLiteral("stepStop %1").arg(delta));
+    }
+};
+
+int main(int argc, char **argv)
+{
+    QGuiApplication app(argc, argv);
+    if (argc < 3) {
+        return 2;
+    }
+    const QString kind = QString::fromLocal8Bit(argv[1]);
+    const QString log = QString::fromLocal8Bit(argv[2]);
+    const std::unique_ptr<Standin> host(kind == QLatin1String("stops") ? new StandinWithStops(true, log) : new Standin(kind == QLatin1String("plain"), log));
+
+    QQmlEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("host"), host.get());
+    QQmlComponent component(&engine);
+    // The second item is a tab stop: Qt Quick would move the focus there if
+    // the area let Tab through.
+    component.setData(R"(
+import QtQuick
+import org.ticktock.input
+Window {
+    color: "#80202020"
+    visible: false
+    FocusScope {
+        anchors.fill: parent
+        focus: true
+        Keys.onPressed: event => host.write("leak " + event.key)
+        PieInputArea {
+            anchors.fill: parent
+            controller: host
+            focus: true
+            onActiveFocusChanged: host.write(activeFocus ? "ready" : "focus lost")
+        }
+        Item { activeFocusOnTab: true }
+    }
+}
+)",
+                      QUrl());
+    const std::unique_ptr<QObject> root(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(root.get());
+    if (!window) {
+        qCritical("ticktock-control-standin: %s", qPrintable(component.errorString()));
+        return 1;
+    }
+    auto *layer = LayerShellQt::Window::get(window);
+    layer->setLayer(LayerShellQt::Window::LayerOverlay);
+    layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft
+                                                    | LayerShellQt::Window::AnchorRight));
+    layer->setExclusiveZone(-1);
+    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityExclusive);
+    window->show();
+    return app.exec();
+}
+
+#include "controlstandin.moc"

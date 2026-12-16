@@ -33,7 +33,7 @@ int sinceVersion(const std::string &name)
         {"rotate", 2}, {"stick", 3}, {"trigger", 3}, {"gesture", 3}, {"drag", 7}, {"key-release", 8},
         // intents
         {"turn", 2}, {"twist", 2}, {"jump", 2}, {"pull", 3}, {"step2", 3}, {"overlay", 3}, {"summon-menu-bar", 6},
-        {"scroll-list", 7}, {"item-context", 9}, {"dismiss", 11}, {"summon-status", 12},
+        {"scroll-list", 7}, {"item-context", 9}, {"dismiss", 11}, {"summon-status", 12}, {"step-stop", 13},
         // when
         {"control", 2}, {"pull-slice", 4}, {"timepiece", 5}, {"list", 7},
     };
@@ -110,7 +110,7 @@ MatrixReadResult readMatrix(const std::string &json)
     }
     static const std::vector<std::string> intents = {"summon-home", "summon-context", "aim",  "press", "release", "step",  "select", "back",
                                                      "zoom",        "quick-select",   "turn", "twist", "jump",    "pull",  "step2",  "overlay", "summon-menu-bar", "scroll-list", "item-context",
-                                                     "ignore",      "dismiss",        "summon-status"};
+                                                     "ignore",      "dismiss",        "summon-status",  "step-stop"};
     static const std::vector<std::string> events = {"move", "press", "release", "key", "key-tap", "scroll", "pinch", "rotate", "hold", "stick", "trigger", "gesture", "drag", "key-release"};
     Matrix m;
     m.release = top.value(QStringLiteral("release")).toInt();
@@ -405,6 +405,9 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
             i.delta = b.delta != 0 ? b.delta : 1;
         } else if (b.intent == "step2") {
             i.kind = IntentKind::Step2;
+            i.delta = b.delta != 0 ? b.delta : 1;
+        } else if (b.intent == "step-stop") {
+            i.kind = IntentKind::StepStop;
             i.delta = b.delta != 0 ? b.delta : 1;
         } else if (b.intent == "pull") {
             i.kind = IntentKind::Pull;

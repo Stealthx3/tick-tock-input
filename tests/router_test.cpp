@@ -49,7 +49,7 @@ QString kinds(const std::vector<Intent> &intents)
 {
     QStringList s;
     for (const Intent &i : intents) {
-        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay", "SummonMenuBar", "ItemContext", "ScrollList", "Dismiss", "SummonStatus"};
+        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay", "SummonMenuBar", "ItemContext", "ScrollList", "Dismiss", "SummonStatus", "StepStop"};
         s << QString::fromLatin1(names[int(i.kind)]);
     }
     return s.join(QLatin1Char(','));
@@ -440,6 +440,37 @@ private Q_SLOTS:
         QVERIFY(kinds(r.handle(ev("keyboard", "key", "Meta+Alt+S"), false)).isEmpty());
     }
 
+    // Version 13: Tab and Shift+Tab go to an open control's next and previous
+    // stop (the music control's player pills). With a pie and no control, the
+    // pie holds them and does nothing, as before; with no pie they go on.
+    void tabStepsAControlsStops()
+    {
+        InputRouter r(desktop(), "keyboard");
+        auto out = r.handle(ev("keyboard", "key", "Tab"), true, true);
+        QCOMPARE(kinds(out), QStringLiteral("StepStop"));
+        QCOMPARE(out.back().delta, 1);
+        out = r.handle(ev("keyboard", "key", "Shift+Tab"), true, true);
+        QCOMPARE(kinds(out), QStringLiteral("StepStop"));
+        QCOMPARE(out.back().delta, -1);
+        // The other control keys stay as they are.
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Up"), true, true)), QStringLiteral("Step"));
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Right"), true, true)), QStringLiteral("Step2"));
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Esc"), true, true)), QStringLiteral("Back"));
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key", "Ctrl+Tab"), true, true)), QStringLiteral("QuickSelect"));
+        // Enter chooses the stop Tab went to, as it is let go. Space has no
+        // row: the control holds it and nothing happens.
+        r.handle(ev("keyboard", "key", "Return"), true, true);
+        QCOMPARE(kinds(r.handle(ev("keyboard", "key-release", "Return"), true, true)), QStringLiteral("Select"));
+        QVERIFY(r.handle(ev("keyboard", "key", "Space"), true, true).empty());
+        QVERIFY(r.matched());
+        for (const char *key : {"Tab", "Shift+Tab"}) {
+            QVERIFY(r.handle(ev("keyboard", "key", key), true, false).empty());
+            QVERIFY(r.matched()); // held by the pie
+            QVERIFY(r.handle(ev("keyboard", "key", key), false).empty());
+            QVERIFY(!r.matched()); // no pie: the app's
+        }
+    }
+
     // Version 7: over a list with no pie open, each input's scroll gesture
     // scrolls it (the maintainer's decision of 1 December 2026). The data is
     // screen-natural; the host's listOlderUp makes positive mean older.
@@ -589,7 +620,7 @@ private Q_SLOTS:
         QVERIFY(r2.matrix);
         InputRouter router(*r2.matrix, "keyboard");
         QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true, true)), QStringLiteral("Step"));
-        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":13,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":14,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         // Versions 3 and 4 documents are still read.
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":4,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
@@ -621,6 +652,9 @@ private Q_SLOTS:
         const char *status = R"({"event":"key","control":"Meta+Alt+T","when":"closed","intent":"summon-status"})";
         QVERIFY(!doc(11, status).matrix);
         QVERIFY(doc(12, status).matrix);
+        const char *stop = R"({"event":"key","control":"Tab","when":"control","intent":"step-stop","delta":1})";
+        QVERIFY(!doc(12, stop).matrix);
+        QVERIFY(doc(13, stop).matrix);
         QVERIFY(!doc(7, R"({"event":"key-release","control":"Return","when":"open","intent":"select"})").matrix);
         QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"touch-screen","mode":"node-chain","hold":{"ms":500,"tolerance":12}}]})").matrix);
     }
