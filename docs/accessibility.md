@@ -24,6 +24,7 @@ tick-tock-input has no interface of its own: no window, item or text to give an 
 | Zoom | Ctrl with plus, = or minus | router `table` |
 | Open control (dial, reel) | Up and Down step, Page Up and Page Down jump, Left and Right the second axis | router `table` |
 | An open control's stops (the music control's player pills) | Tab and Shift+Tab (format 13) | router and area `tabStepsAControlsStops`, e2e.control-keys |
+| An open control's main action (the music control's play or pause) | Space (format 14) | router and area `spaceRunsAControlsMainAction`, e2e.control-keys |
 
 `everyRowCoversTheDoneCheck` reads the matrix data and fails if the keyboard row loses summon, aim, select or back. While a pie is open `PieInputArea` takes every key, so no other application receives them (rule 1.11), and with no pie open a key with no binding goes on to the focused application.
 

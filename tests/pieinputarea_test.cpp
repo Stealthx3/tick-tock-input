@@ -213,6 +213,10 @@ public:
     {
         calls << QStringLiteral("stepStop %1").arg(delta);
     }
+    Q_INVOKABLE void primaryAction() // version 14: play or pause
+    {
+        calls << QStringLiteral("primaryAction");
+    }
 };
 
 class MockHostWithPie : public MockBareController
@@ -348,6 +352,42 @@ private Q_SLOTS:
         music.open = false;
         QVERIFY(!press(area.get(), Qt::Key_Tab));
         QVERIFY(!press(area.get(), Qt::Key_Backtab, Qt::ShiftModifier));
+        QCOMPARE(music.calls, QStringList());
+    }
+
+    void spaceRunsAControlsMainAction()
+    {
+        const auto send = [](QQuickItem *item, QEvent::Type type, bool repeat = false) {
+            QKeyEvent e(type, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), repeat);
+            e.ignore();
+            QCoreApplication::sendEvent(item, &e);
+            return e.isAccepted();
+        };
+        // Also while a stop is aimed: Space never chooses it.
+        MockStopsController music;
+        auto area = makeArea(&music);
+        QVERIFY(area);
+        key(area.get(), Qt::Key_Tab);
+        QVERIFY(send(area.get(), QEvent::KeyPress));
+        QVERIFY(send(area.get(), QEvent::KeyPress, true)); // held: once per press
+        QVERIFY(send(area.get(), QEvent::KeyRelease));
+        QCOMPARE(music.calls, QStringList({QStringLiteral("stepStop 1"), QStringLiteral("primaryAction")}));
+
+        // A control without a main action ignores it (no select), and holds it.
+        MockControlHost dial;
+        auto other = makeArea(&dial);
+        QVERIFY(other);
+        QVERIFY(send(other.get(), QEvent::KeyPress));
+        QVERIFY(send(other.get(), QEvent::KeyRelease));
+        QCOMPARE(dial.calls, QStringList());
+
+        // A pie with no control open: held, nothing done. No pie: it goes on.
+        music.calls.clear();
+        music.controlActive = false;
+        QVERIFY(send(area.get(), QEvent::KeyPress));
+        QVERIFY(send(area.get(), QEvent::KeyRelease));
+        music.open = false;
+        QVERIFY(!send(area.get(), QEvent::KeyPress));
         QCOMPARE(music.calls, QStringList());
     }
 
