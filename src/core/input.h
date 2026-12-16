@@ -60,6 +60,7 @@ enum class IntentKind {
     SummonStatus, ///< Open the Timepiece's status pie (TP-15; version 12).
     StepStop, ///< To an open control's next or previous stop, `delta` +1 or -1 (Tab, Shift+Tab; version 13).
     Primary, ///< An open control's own main action, such as play or pause (Space; version 14).
+    Secondary, ///< An open control's second action, such as opening the player's window (Ctrl+Enter; version 15).
 };
 
 struct Intent {
@@ -126,7 +127,7 @@ struct Matrix {
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";
-inline constexpr int MatrixFormatVersion = 14;
+inline constexpr int MatrixFormatVersion = 15;
 
 struct MatrixReadResult {
     std::optional<Matrix> matrix;

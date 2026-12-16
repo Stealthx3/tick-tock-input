@@ -217,6 +217,15 @@ public:
     {
         calls << QStringLiteral("primaryAction");
     }
+    Q_INVOKABLE void secondaryAction() // version 15: open the player's window
+    {
+        calls << QStringLiteral("secondaryAction");
+    }
+    Q_INVOKABLE bool quickSelect(const QString &shortcut)
+    {
+        calls << QStringLiteral("quickSelect ") + shortcut;
+        return false;
+    }
 };
 
 class MockHostWithPie : public MockBareController
@@ -389,6 +398,46 @@ private Q_SLOTS:
         music.open = false;
         QVERIFY(!send(area.get(), QEvent::KeyPress));
         QCOMPARE(music.calls, QStringList());
+    }
+
+    void ctrlEnterRunsAControlsSecondAction()
+    {
+        const auto send = [](QQuickItem *item, QEvent::Type type, int k, Qt::KeyboardModifiers mods, bool repeat = false) {
+            QKeyEvent e(type, k, mods, QString(), repeat);
+            e.ignore();
+            QCoreApplication::sendEvent(item, &e);
+            return e.isAccepted();
+        };
+        const Qt::KeyboardModifiers keypad = Qt::ControlModifier | Qt::KeypadModifier;
+        MockStopsController music;
+        auto area = makeArea(&music);
+        QVERIFY(area);
+        QVERIFY(send(area.get(), QEvent::KeyPress, Qt::Key_Return, Qt::ControlModifier));
+        QVERIFY(!music.isHeld); // the hub does not light as for Enter
+        QVERIFY(send(area.get(), QEvent::KeyPress, Qt::Key_Return, Qt::ControlModifier, true)); // held: once per press
+        QVERIFY(send(area.get(), QEvent::KeyRelease, Qt::Key_Return, Qt::ControlModifier));
+        QCOMPARE(music.calls, QStringList({QStringLiteral("secondaryAction")}));
+        // The keypad's, with Ctrl let go first: no select either.
+        QVERIFY(send(area.get(), QEvent::KeyPress, Qt::Key_Enter, keypad));
+        QVERIFY(send(area.get(), QEvent::KeyRelease, Qt::Key_Enter, Qt::KeypadModifier));
+        QCOMPARE(music.calls, QStringList({QStringLiteral("secondaryAction"), QStringLiteral("secondaryAction")}));
+
+        // A control without a second action ignores it, and holds it.
+        MockControlHost dial;
+        auto other = makeArea(&dial);
+        QVERIFY(other);
+        QVERIFY(send(other.get(), QEvent::KeyPress, Qt::Key_Return, Qt::ControlModifier));
+        QVERIFY(send(other.get(), QEvent::KeyRelease, Qt::Key_Return, Qt::ControlModifier));
+        QCOMPARE(dial.calls, QStringList());
+
+        // A pie with no control open: a quick-select, as before. No pie: it goes on.
+        music.calls.clear();
+        music.controlActive = false;
+        QVERIFY(send(area.get(), QEvent::KeyPress, Qt::Key_Return, Qt::ControlModifier));
+        QCOMPARE(music.calls, QStringList({QStringLiteral("quickSelect Ctrl+Return")}));
+        music.open = false;
+        QVERIFY(!send(area.get(), QEvent::KeyPress, Qt::Key_Return, Qt::ControlModifier));
+        QCOMPARE(music.calls.size(), 1);
     }
 
     void plainPieController()

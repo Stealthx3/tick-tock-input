@@ -49,7 +49,7 @@ QString kinds(const std::vector<Intent> &intents)
 {
     QStringList s;
     for (const Intent &i : intents) {
-        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay", "SummonMenuBar", "ItemContext", "ScrollList", "Dismiss", "SummonStatus", "StepStop", "Primary"};
+        static const char *names[] = {"SummonHome", "SummonContext", "Aim", "Press", "Release", "Step", "Select", "Back", "Zoom", "QuickSelect", "Turn", "Twist", "Jump", "SetMode", "AimAngle", "Pull", "Step2", "Overlay", "SummonMenuBar", "ItemContext", "ScrollList", "Dismiss", "SummonStatus", "StepStop", "Primary", "Secondary"};
         s << QString::fromLatin1(names[int(i.kind)]);
     }
     return s.join(QLatin1Char(','));
@@ -483,6 +483,30 @@ private Q_SLOTS:
         QVERIFY(!r.matched());
     }
 
+    // Version 15: Ctrl+Enter, on the main block or the keypad, runs an open
+    // control's second action. It never counts as Enter too, whichever key is
+    // let go first. With a pie and no control it stays a quick-select.
+    void ctrlEnterRunsAControlsSecondAction()
+    {
+        for (const char *enter : {"Return", "Enter"}) {
+            const std::string ctrl = std::string("Ctrl+") + enter;
+            InputRouter r(desktop(), "keyboard");
+            QCOMPARE(kinds(r.handle(ev("keyboard", "key", ctrl.c_str()), true, true)), QStringLiteral("Secondary"));
+            QVERIFY(r.handle(ev("keyboard", "key-release", ctrl.c_str()), true, true).empty());
+            // Ctrl let go first: the release reads as a plain Enter.
+            QCOMPARE(kinds(r.handle(ev("keyboard", "key", ctrl.c_str()), true, true)), QStringLiteral("Secondary"));
+            QVERIFY(r.handle(ev("keyboard", "key-release", enter), true, true).empty());
+            // Enter alone still chooses.
+            QVERIFY(r.handle(ev("keyboard", "key", enter), true, true).empty());
+            QCOMPARE(kinds(r.handle(ev("keyboard", "key-release", enter), true, true)), QStringLiteral("Select"));
+            const auto out = r.handle(ev("keyboard", "key", ctrl.c_str()), true, false);
+            QCOMPARE(kinds(out), QStringLiteral("QuickSelect"));
+            QCOMPARE(out.back().text, ctrl);
+            QVERIFY(r.handle(ev("keyboard", "key", ctrl.c_str()), false).empty());
+            QVERIFY(!r.matched());
+        }
+    }
+
     // Version 7: over a list with no pie open, each input's scroll gesture
     // scrolls it (the maintainer's decision of 1 December 2026). The data is
     // screen-natural; the host's listOlderUp makes positive mean older.
@@ -632,7 +656,7 @@ private Q_SLOTS:
         QVERIFY(r2.matrix);
         InputRouter router(*r2.matrix, "keyboard");
         QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true, true)), QStringLiteral("Step"));
-        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":15,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":16,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         // Versions 3 and 4 documents are still read.
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":4,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
@@ -670,6 +694,9 @@ private Q_SLOTS:
         const char *primary = R"({"event":"key","control":"Space","when":"control","intent":"primary"})";
         QVERIFY(!doc(13, primary).matrix);
         QVERIFY(doc(14, primary).matrix);
+        const char *secondary = R"({"event":"key","control":"Ctrl+Return","when":"control","intent":"secondary"})";
+        QVERIFY(!doc(14, secondary).matrix);
+        QVERIFY(doc(15, secondary).matrix);
         QVERIFY(!doc(7, R"({"event":"key-release","control":"Return","when":"open","intent":"select"})").matrix);
         QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"touch-screen","mode":"node-chain","hold":{"ms":500,"tolerance":12}}]})").matrix);
     }
