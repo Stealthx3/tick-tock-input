@@ -4,10 +4,10 @@
 // ticktock-control-standin <stops|plain|pie> <log file>: a pie surface as the
 // hosts make it (a full-screen layer-shell overlay with the keyboard to
 // itself) with a PieInputArea on a stand-in controller, for real keys in a
-// nested session. The controller has a control open with stops and a main
-// action (as the music control's player pills, and play or pause), one with
-// neither (no stepStop() or primaryAction(), as a dial), or no control at all
-// (a plain pie). Each call it gets is a line in the log file,
+// nested session. The controller has a control open with stops and two
+// actions of its own (as the music control's player pills, play or pause, and
+// the player's window), one with none of these (as a dial), or no control at
+// all (a plain pie). Each call it gets is a line in the log file,
 // as are "ready" and "leak <key>" for a key the area let through.
 
 #include <QFile>
@@ -53,6 +53,11 @@ public:
     {
         write(QStringLiteral("select"));
     }
+    Q_INVOKABLE bool quickSelect(const QString &shortcut)
+    {
+        write(QStringLiteral("quickSelect ") + shortcut);
+        return false;
+    }
     Q_INVOKABLE void back()
     {
         write(QStringLiteral("back"));
@@ -83,6 +88,10 @@ public:
     Q_INVOKABLE void primaryAction()
     {
         write(QStringLiteral("primaryAction"));
+    }
+    Q_INVOKABLE void secondaryAction()
+    {
+        write(QStringLiteral("secondaryAction"));
     }
 };
 

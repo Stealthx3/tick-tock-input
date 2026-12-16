@@ -600,6 +600,12 @@ void PieInputArea::apply(const Intent &i)
             QMetaObject::invokeMethod(c, "primaryAction");
         }
         break;
+    case IntentKind::Secondary:
+        // Version 15: Ctrl+Enter, which is not Enter. Ignored as above.
+        if (controllerHas("secondaryAction()")) {
+            QMetaObject::invokeMethod(c, "secondaryAction");
+        }
+        break;
     case IntentKind::Overlay:
     case IntentKind::SummonMenuBar:
     case IntentKind::ScrollList:

@@ -2,15 +2,17 @@
 # SPDX-FileCopyrightText: Tick-Tock contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Tab, Shift+Tab and Space on an open control (matrix formats 13 and 14:
-# step-stop, primary), with real keys in a headless nested KWin
+# Tab, Shift+Tab, Space and Ctrl+Enter on an open control (matrix formats 13
+# to 15: step-stop, primary, secondary), with real keys in a headless nested KWin
 # (kwin_wayland --virtual). A window that logs
 # its keys (Below) is open; over it, one after the other, a pie surface whose
 # control has stops, one whose control has none, and a pie with no control.
 # With stops, Tab and Shift+Tab reach stepStop(), once per press however long
 # it is held, and Enter then chooses; the arrows and Esc stay as they are. Without stops, and with no
 # control, Tab does nothing. Space runs the control's main action, once per
-# press, also while a stop is aimed, and does nothing without one. Below never sees a key while a pie is open.
+# press, also while a stop is aimed, and does nothing without one; Ctrl+Enter its
+# second action, and never Enter's select too. On a pie with no control
+# Ctrl+Enter is a quick-select. Below never sees a key while a pie is open.
 #
 # Usage: test-control-keys.sh <ticktock-control-standin> <qml import path>
 #                             <matrix> <ticktock-fake-input> <ticktock-test-window>
@@ -59,12 +61,15 @@ for kind in stops plain pie; do
     wait_for "$h/$kind.log" ready
     echo "--- $kind" >>"$h/below.log"
     # Tab, Tab, Shift (42) + Tab, Tab held for 1.2 s, Space (57), Space held
-    # for 1.2 s, Enter (28), Up (103),
-    # Right (106), Esc (1).
+    # for 1.2 s, Ctrl (29) + Enter (28), Ctrl + keypad Enter (96) held for
+    # 1.2 s with Ctrl let go first, Enter, Up (103), Right (106), Esc (1).
     "$TT_FAKE" sleep 300 key 15 sleep 100 key 15 sleep 100 \
         keydown 42 sleep 50 key 15 sleep 50 keyup 42 sleep 100 \
         keydown 15 sleep 1200 keyup 15 sleep 100 \
-        key 57 sleep 100 keydown 57 sleep 1200 keyup 57 sleep 100 key 28 sleep 100 key 103 sleep 100 key 106 sleep 100 key 1 sleep 400
+        key 57 sleep 100 keydown 57 sleep 1200 keyup 57 sleep 100 \
+        keydown 29 sleep 50 key 28 sleep 50 keyup 29 sleep 100 \
+        keydown 29 sleep 50 keydown 96 sleep 1200 keyup 29 sleep 50 keyup 96 sleep 100 \
+        key 28 sleep 100 key 103 sleep 100 key 106 sleep 100 key 1 sleep 400
     echo "--- end $kind" >>"$h/below.log"
     kill "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null
@@ -97,14 +102,14 @@ expect() { # <kind> <what the controller was told>
     got=$(grep -vx ready "$home/$1.log" 2>/dev/null | tr '\n' ',')
     [ "$got" = "$2" ] || { echo "FAIL: $1: got '$got', expected '$2'"; ok=0; }
 }
-expect stops "stepStop 1,stepStop 1,stepStop -1,stepStop 1,primaryAction,primaryAction,select,step 1,step2 1,back,"
+expect stops "stepStop 1,stepStop 1,stepStop -1,stepStop 1,primaryAction,primaryAction,secondaryAction,secondaryAction,select,step 1,step2 1,back,"
 expect plain "select,step 1,step2 1,back,"
-expect pie "select,step -1,step 1,back,"
+expect pie "quickSelect Ctrl+Return,quickSelect Ctrl+Enter,select,step -1,step 1,back,"
 grep -qx "Below key Tab" "$home/below.log" 2>/dev/null || { echo "FAIL: the window below never logged its own Tab"; ok=0; }
 leaked=$(awk '/^--- end /{ on = 0 } on && / key /{ print } /^--- (stops|plain|pie)$/{ on = 1 }' "$home/below.log" 2>/dev/null)
 [ -z "$leaked" ] || { echo "FAIL: keys reached the window below: $leaked"; ok=0; }
 if [ "$ok" = 1 ]; then
-    echo "ok: Tab and Shift+Tab step an open control's stops, Space runs its main action, both do nothing on a control without them, and they never reach the window below"
+    echo "ok: Tab and Shift+Tab step an open control's stops, Space and Ctrl+Enter run its two actions, they do nothing on a control without them, and never reach the window below"
     exit 0
 fi
 for f in below.log stops.log plain.log pie.log stops.err; do echo "--- $f"; tail -n 25 "$home/$f" 2>/dev/null; done
