@@ -8,8 +8,8 @@
 // QObject interface so this module needs no link to the engine), or to
 // tick-tock-controls' ControlHost, which takes the same calls and passes them
 // to the pie or to the control open in its place. Turn, twist, jump, aim,
-// pull and step2 reach only a controller that has them (a controller without
-// step2 gets a step).
+// pull, step2 and stepStop reach only a controller that has them (a controller
+// without step2 gets a step; one without stepStop, nothing).
 // Qt has no gamepad input: a gamepad source (release 2, or a test) reports
 // buttons, sticks and triggers through gamepadButton, gamepadStick and
 // gamepadTrigger, as the controller row of the matrix names them.

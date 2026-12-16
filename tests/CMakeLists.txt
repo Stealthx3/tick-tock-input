@@ -64,6 +64,19 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND (TARGET TickTockPieEngine
             "${PROJECT_SOURCE_DIR}/src/host/firsttest/kwinscript")
     set_tests_properties(tick-tock-input.e2e.first-test PROPERTIES LABELS e2e TIMEOUT 180)
 
+    # Tab and Shift+Tab on an open control, with real keys (format 13).
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Quick)
+    find_package(LayerShellQt REQUIRED)
+    add_executable(ticktock-control-standin e2e/controlstandin.cpp)
+    target_link_libraries(ticktock-control-standin PRIVATE Qt6::Quick LayerShellQt::Interface)
+    add_dependencies(ticktock-control-standin TickTockInputQml)
+    add_test(NAME tick-tock-input.e2e.control-keys
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/test-control-keys.sh"
+            $<TARGET_FILE:ticktock-control-standin> "${_qml_path}"
+            "${PROJECT_SOURCE_DIR}/data/desktop-release1.json"
+            $<TARGET_FILE:ticktock-fake-input> $<TARGET_FILE:ticktock-test-window>)
+    set_tests_properties(tick-tock-input.e2e.control-keys PROPERTIES LABELS e2e TIMEOUT 180)
+
     # The overlay gesture's KWin script with a stand-in for plasmashell (the
     # fake-input protocol has no touchpad gestures).
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS DBus)

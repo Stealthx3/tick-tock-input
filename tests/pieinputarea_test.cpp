@@ -203,6 +203,18 @@ public:
     }
 };
 
+// A control with stops (version 13: the music control's player pills).
+class MockStopsController : public MockControlHost
+{
+    Q_OBJECT
+
+public:
+    Q_INVOKABLE void stepStop(int delta)
+    {
+        calls << QStringLiteral("stepStop %1").arg(delta);
+    }
+};
+
 class MockHostWithPie : public MockBareController
 {
     Q_OBJECT
@@ -293,6 +305,50 @@ private Q_SLOTS:
                               QStringLiteral("step -1"),
                               QStringLiteral("back"),
                               QStringLiteral("step2 -1")}));
+    }
+
+    void tabStepsAControlsStops()
+    {
+        // Sent as Qt sends them: Shift+Tab is the key Backtab, with Shift.
+        const auto press = [](QQuickItem *item, int k, Qt::KeyboardModifiers mods = Qt::NoModifier, bool repeat = false) {
+            QKeyEvent e(QEvent::KeyPress, k, mods, QString(), repeat);
+            e.ignore();
+            QCoreApplication::sendEvent(item, &e);
+            return e.isAccepted();
+        };
+        MockStopsController music;
+        auto area = makeArea(&music);
+        QVERIFY(area);
+        QVERIFY(press(area.get(), Qt::Key_Tab));
+        QVERIFY(press(area.get(), Qt::Key_Tab, Qt::NoModifier, true)); // held: one stop per press
+        QVERIFY(press(area.get(), Qt::Key_Backtab, Qt::ShiftModifier));
+        QVERIFY(press(area.get(), Qt::Key_Up));
+        QCOMPARE(music.calls, QStringList({QStringLiteral("stepStop 1"), QStringLiteral("stepStop -1"), QStringLiteral("step 1")}));
+        // Enter after a Tab chooses, as it is let go.
+        music.calls.clear();
+        QVERIFY(press(area.get(), Qt::Key_Tab));
+        QVERIFY(press(area.get(), Qt::Key_Return));
+        QKeyEvent up(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier);
+        QCoreApplication::sendEvent(area.get(), &up);
+        QCOMPARE(music.calls, QStringList({QStringLiteral("stepStop 1"), QStringLiteral("select")}));
+
+        // A control without stops ignores Tab (no step either), and holds it.
+        MockControlHost dial;
+        auto other = makeArea(&dial);
+        QVERIFY(other);
+        QVERIFY(press(other.get(), Qt::Key_Tab));
+        QVERIFY(press(other.get(), Qt::Key_Backtab, Qt::ShiftModifier));
+        QCOMPARE(dial.calls, QStringList());
+
+        // A pie with no control open: held, nothing done. No pie: it goes on.
+        music.calls.clear();
+        music.controlActive = false;
+        QVERIFY(press(area.get(), Qt::Key_Tab));
+        QVERIFY(press(area.get(), Qt::Key_Backtab, Qt::ShiftModifier));
+        music.open = false;
+        QVERIFY(!press(area.get(), Qt::Key_Tab));
+        QVERIFY(!press(area.get(), Qt::Key_Backtab, Qt::ShiftModifier));
+        QCOMPARE(music.calls, QStringList());
     }
 
     void plainPieController()
