@@ -593,6 +593,13 @@ void PieInputArea::apply(const Intent &i)
             QMetaObject::invokeMethod(c, "stepStop", Q_ARG(int, i.delta));
         }
         break;
+    case IntentKind::Primary:
+        // Version 14: never a select, which would end a dial or pick on the
+        // reel. A control with no main action ignores Space, held by the pie.
+        if (controllerHas("primaryAction()")) {
+            QMetaObject::invokeMethod(c, "primaryAction");
+        }
+        break;
     case IntentKind::Overlay:
     case IntentKind::SummonMenuBar:
     case IntentKind::ScrollList:

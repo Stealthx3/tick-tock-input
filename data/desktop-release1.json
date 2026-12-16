@@ -1,6 +1,6 @@
 {
   "format": "org.ticktock.input-matrix",
-  "version": 13,
+  "version": 14,
   "device": "desktop",
   "release": 1,
   "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), desktop rows in release 1 (plan section 2); artbook rules 1.2, 1.4, 1.11, 1.12, 1.15 (and the bare Timepiece's zoom, the maintainer's decision of 1 December 2026), 2.7, 2.9, 2.10, 5.7",
@@ -81,6 +81,7 @@
         { "event": "key", "control": "Left", "when": "control", "intent": "step2", "delta": -1, "activates": true, "note": "GUESS: Left lowers the second axis" },
         { "event": "key", "control": "Tab", "when": "control", "intent": "step-stop", "delta": 1, "activates": true, "note": "Tab goes to an open control's next stop, such as the music control's player pills (asked by tick-tock-controls); a control without stops ignores it. One stop per press: a held Tab does not repeat" },
         { "event": "key", "control": "Shift+Tab", "when": "control", "intent": "step-stop", "delta": -1, "activates": true, "note": "Shift+Tab goes to an open control's previous stop" },
+        { "event": "key", "control": "Space", "when": "control", "intent": "primary", "activates": true, "note": "Space runs an open control's own main action, such as play or pause in the music control, whatever is aimed (Enter chooses what is aimed). A control without one ignores it. Once per press" },
         { "event": "key", "control": "Right", "when": "open", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: Right and Down step clockwise" },
         { "event": "key", "control": "Down", "when": "open", "intent": "step", "delta": 1, "activates": true, "note": "GUESS: Right and Down step clockwise" },
         { "event": "key", "control": "Left", "when": "open", "intent": "step", "delta": -1, "activates": true, "note": "GUESS: Left and Up step counterclockwise" },

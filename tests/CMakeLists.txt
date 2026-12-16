@@ -64,7 +64,8 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND (TARGET TickTockPieEngine
             "${PROJECT_SOURCE_DIR}/src/host/firsttest/kwinscript")
     set_tests_properties(tick-tock-input.e2e.first-test PROPERTIES LABELS e2e TIMEOUT 180)
 
-    # Tab and Shift+Tab on an open control, with real keys (format 13).
+    # Tab, Shift+Tab and Space on an open control, with real keys (formats 13
+    # and 14).
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Quick)
     find_package(LayerShellQt REQUIRED)
     add_executable(ticktock-control-standin e2e/controlstandin.cpp)
