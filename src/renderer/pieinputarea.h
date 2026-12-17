@@ -221,12 +221,13 @@ private:
     void resetTwoFinger();
     /// Whether a pointer report at `p` is motion: false when the pointer is
     /// where it last was (Qt Quick re-sends hover events at a still pointer
-    /// whenever the scene changes under it).
+    /// whenever the scene changes under it, also when a key opens a pie).
     bool movedTo(QPointF p);
+    void pointerIsAt(QPointF p);
 
     QPointer<QObject> m_controller;
     bool m_enginePressed = false; ///< The controller got a pointerPressed whose release has not come: cancelPointer() ends it.
-    QPointer<QQuickWindow> m_penWindow; ///< The window whose tablet events are watched.
+    QPointer<QQuickWindow> m_window; ///< The window whose tablet events, and mouse while this area is hidden, are watched.
     bool m_penDown = false; ///< A pen press here is not let go yet: its moves and release are this area's.
     QMetaObject::Connection m_openWatch; ///< To the controller's `open` notify signal.
     bool m_controllerOpen = false; ///< `open` as last seen.
@@ -249,6 +250,7 @@ private:
     bool m_pointerSeen = false;
     bool m_metaAlone = false; ///< Meta went down with a pie open and nothing else since: its release is a tap.
     std::optional<QPointF> m_lastPointer; ///< Where the last pointer report or summon was.
+    bool m_pointerLeft = false; ///< It has been somewhere else since, while this area was hidden.
     QBasicTimer m_holdTimer; ///< Press and hold on a touch screen.
     bool m_holdArmed = false; ///< The touch down has not moved on, nor been dropped: it may still be a hold.
     bool m_holdSummoned = false; ///< Its hold already summoned (no pie was open): the lift is only the release.

@@ -1169,6 +1169,95 @@ private Q_SLOTS:
         area->setParentItem(nullptr);
     }
 
+    void aPointerBackAtItsOldPixelHasMoved()
+    {
+        // tick-tock-timepiece#173: a click on the clock opened a pie, and one
+        // move took the pointer to the very pixel where it was when the pie
+        // was last open: taken for a still pointer, it aimed nothing.
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        // As The Timepiece binds it: hidden and disabled with no pie open.
+        const auto setOpen = [&](bool open) {
+            pie.open = open;
+            area->setEnabled(open);
+            area->setVisible(open);
+            pie.calls.clear();
+        };
+        const QString there = QStringLiteral("pointerMoved 150 120");
+        QTest::mouseMove(&window, QPoint(20, 20)); // not where the test before left it
+        QTest::mouseMove(&window, QPoint(150, 120));
+        QTRY_VERIFY(pie.calls.contains(there));
+        for (const bool disabledOnly : {false, true}) {
+            setOpen(false);
+            area->setVisible(disabledOnly);
+            QTest::mouseMove(&window, QPoint(40, 40));
+            setOpen(true);
+            QTest::mouseMove(&window, QPoint(150, 120)); // before the next frame
+            QVERIFY2(pie.calls.contains(there), qPrintable(pie.calls.join(u'|')));
+            // Reported again where it is: still.
+            pie.calls.clear();
+            QTest::mouseMove(&window, QPoint(150, 120));
+            QTest::qWait(50);
+            QCOMPARE(pie.calls, QStringList());
+        }
+        area->setParentItem(nullptr);
+    }
+
+    void aStillPointerIsNoInputWhenAKeyOpensThePie()
+    {
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const auto setOpen = [&](bool open) {
+            pie.open = open;
+            area->setEnabled(open);
+            area->setVisible(open);
+        };
+        const auto staysTheKeys = [&] {
+            QTest::qWait(100); // Qt Quick reports the pointer under the area
+            return pie.calls.filter(QStringLiteral("pointerMoved")).isEmpty() && area->property("activeInput").toString() == u"keyboard";
+        };
+        QTest::mouseMove(&window, QPoint(20, 20)); // not where the test before left it
+        QTest::mouseMove(&window, QPoint(150, 120));
+        QTRY_VERIFY(pie.calls.contains(QStringLiteral("pointerMoved 150 120")));
+        // Closed and opened again with the keys, the pointer left alone.
+        key(area.get(), Qt::Key_Right);
+        setOpen(false);
+        QTest::qWait(50);
+        pie.calls.clear();
+        setOpen(true);
+        QVERIFY2(staysTheKeys(), qPrintable(pie.calls.join(u'|')));
+        // Moved while the pie was closed, then opened by a key the host
+        // passes on with the pointer's place.
+        setOpen(false);
+        QTest::mouseMove(&window, QPoint(40, 40));
+        QTest::qWait(50);
+        pie.calls.clear();
+        QMetaObject::invokeMethod(area.get(), "modifierTapped", Q_ARG(QString, QStringLiteral("Meta")), Q_ARG(qreal, 40), Q_ARG(qreal, 40));
+        setOpen(true);
+        QVERIFY2(staysTheKeys(), qPrintable(pie.calls.join(u'|')));
+        // Then it moves: the mouse's.
+        QTest::mouseMove(&window, QPoint(41, 40));
+        QTRY_VERIFY(pie.calls.contains(QStringLiteral("pointerMoved 41 40")));
+        QCOMPARE(area->property("activeInput").toString(), QStringLiteral("mouse"));
+        area->setParentItem(nullptr);
+    }
+
     void metaClosesAnOpenPie()
     {
         // HS-18 (version 11): Meta tapped with a pie open closes it whole.

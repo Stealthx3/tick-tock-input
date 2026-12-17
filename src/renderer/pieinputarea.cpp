@@ -662,11 +662,17 @@ void PieInputArea::notePointer(QPointF p)
 
 bool PieInputArea::movedTo(QPointF p)
 {
-    if (m_lastPointer && *m_lastPointer == p) {
+    if (m_lastPointer && *m_lastPointer == p && !m_pointerLeft) {
         return false;
     }
-    m_lastPointer = p;
+    pointerIsAt(p);
     return true;
+}
+
+void PieInputArea::pointerIsAt(QPointF p)
+{
+    m_lastPointer = p;
+    m_pointerLeft = false;
 }
 
 void PieInputArea::resetPointer()
@@ -677,7 +683,7 @@ void PieInputArea::resetPointer()
 void PieInputArea::modifierTapped(const QString &key, qreal x, qreal y)
 {
     // The pie opens where the pointer is: a report at that spot is not motion.
-    m_lastPointer = QPointF(x, y);
+    pointerIsAt({x, y});
     route({"keyboard", "key-tap", key.toStdString(), x, y, 0});
 }
 
@@ -783,7 +789,7 @@ void PieInputArea::mousePressEvent(QMouseEvent *e)
 {
     m_metaAlone = false; // Meta with a click is not a tap
     const QString d = deviceOf(e);
-    m_lastPointer = e->position();
+    pointerIsAt(e->position());
     notePointer(e->position());
     const bool open = pieOpen();
     if (!route({d.toStdString(), "press", buttonOf(d, e->button()).toStdString(), e->position().x(), e->position().y(), 0}) && !open) {
@@ -798,7 +804,7 @@ void PieInputArea::mousePressEvent(QMouseEvent *e)
 void PieInputArea::mouseReleaseEvent(QMouseEvent *e)
 {
     const QString d = deviceOf(e);
-    m_lastPointer = e->position();
+    pointerIsAt(e->position());
     route({d.toStdString(), "release", buttonOf(d, e->button()).toStdString(), e->position().x(), e->position().y(), 0});
     e->accept();
 }
@@ -872,7 +878,7 @@ bool PieInputArea::penEvent(QTabletEvent *e)
     bool held = false;
     switch (e->type()) {
     case QEvent::TabletPress:
-        m_lastPointer = p;
+        pointerIsAt(p);
         notePointer(p);
         held = route({"pen", "press", button, p.x(), p.y(), 0}) || open;
         m_penDown = held;
@@ -881,7 +887,7 @@ bool PieInputArea::penEvent(QTabletEvent *e)
         if (!m_penDown) {
             return open;
         }
-        m_lastPointer = p;
+        pointerIsAt(p);
         route({"pen", "release", button, p.x(), p.y(), 0});
         m_penDown = e->buttons() != Qt::NoButton;
         held = true;
@@ -905,9 +911,16 @@ bool PieInputArea::penEvent(QTabletEvent *e)
 
 bool PieInputArea::eventFilter(QObject *watched, QEvent *e)
 {
-    if (watched == m_penWindow
+    if (watched == m_window
         && (e->type() == QEvent::TabletPress || e->type() == QEvent::TabletMove || e->type() == QEvent::TabletRelease)) {
         return penEvent(static_cast<QTabletEvent *>(e));
+    }
+    if (watched == m_window && (e->type() == QEvent::MouseMove || e->type() == QEvent::MouseButtonPress) && !(isVisible() && isEnabled())) {
+        // Hidden while no pie is open, this area is told nothing: noted here,
+        // a pointer that goes away and comes back to the very pixel where it
+        // last was is not taken for one that never moved.
+        const QPointF p = mapFromScene(static_cast<QMouseEvent *>(e)->scenePosition());
+        m_pointerLeft = m_pointerLeft || (m_lastPointer && *m_lastPointer != p);
     }
     return QQuickItem::eventFilter(watched, e);
 }
@@ -1178,13 +1191,13 @@ bool PieInputArea::event(QEvent *e)
 void PieInputArea::itemChange(ItemChange change, const ItemChangeData &value)
 {
     if (change == ItemSceneChange) {
-        if (m_penWindow) {
-            m_penWindow->removeEventFilter(this);
+        if (m_window) {
+            m_window->removeEventFilter(this);
         }
-        m_penWindow = value.window;
+        m_window = value.window;
         m_penDown = false;
-        if (m_penWindow) {
-            m_penWindow->installEventFilter(this);
+        if (m_window) {
+            m_window->installEventFilter(this);
         }
     }
     if (change == ItemVisibleHasChanged && value.boolValue) {
