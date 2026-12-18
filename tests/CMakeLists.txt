@@ -78,6 +78,15 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND (TARGET TickTockPieEngine
             $<TARGET_FILE:ticktock-fake-input> $<TARGET_FILE:ticktock-test-window>)
     set_tests_properties(tick-tock-input.e2e.control-keys PROPERTIES LABELS e2e TIMEOUT 180)
 
+    # A window that opens mid-click and mid-touch takes the activation from
+    # the pie's surface: the pie still gets each stroke's release.
+    add_test(NAME tick-tock-input.e2e.new-window
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/test-new-window.sh"
+            $<TARGET_FILE:ticktock-control-standin> "${_qml_path}"
+            "${PROJECT_SOURCE_DIR}/data/desktop-release1.json"
+            $<TARGET_FILE:ticktock-fake-input> $<TARGET_FILE:ticktock-test-window>)
+    set_tests_properties(tick-tock-input.e2e.new-window PROPERTIES LABELS e2e TIMEOUT 120)
+
     # The overlay gesture's KWin script with a stand-in for plasmashell (the
     # fake-input protocol has no touchpad gestures).
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS DBus)
