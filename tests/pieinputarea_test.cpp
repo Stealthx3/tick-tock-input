@@ -1342,6 +1342,72 @@ private Q_SLOTS:
         area->setParentItem(nullptr);
     }
 
+    void strokesOutlastADeactivation()
+    {
+        // A window that opens while the pie is up is activated, which
+        // deactivates the pie's window for a moment, and Qt Quick drops its
+        // pointer grabs. The click or touch in progress still ends with its
+        // release on the open pie (rule 1.11); on a closed pie it is
+        // forgotten, as before.
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockCancelController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QQuickWindow other; // the window that opens
+        other.resize(100, 100);
+        const auto activate = [](QWindow *w) {
+            w->requestActivate();
+            return QTest::qWaitForWindowActive(w);
+        };
+        QVERIFY(activate(&window));
+        const auto strokes = [&] {
+            return pie.calls.filter(QRegularExpression(QStringLiteral("^pointer(Pressed|Released|Cancelled)")));
+        };
+
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+        other.show();
+        QVERIFY(activate(&other));
+        QVERIFY(!window.isActive());
+        QTest::mouseMove(&window, QPoint(120, 50));
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(130, 50));
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 50 50"), QStringLiteral("pointerReleased 130 50")}));
+
+        // The same with the release while the pie's window is active again.
+        pie.calls.clear();
+        QVERIFY(activate(&window));
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(60, 60));
+        QVERIFY(activate(&other));
+        QVERIFY(activate(&window));
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(140, 60));
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 60 60"), QStringLiteral("pointerReleased 140 60")}));
+
+        // A finger.
+        pie.calls.clear();
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(70, 70));
+        QVERIFY(activate(&other));
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(150, 70));
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 70 70"), QStringLiteral("pointerReleased 150 70")}));
+
+        // The pie closes while the window is not active: the press is over.
+        pie.calls.clear();
+        QVERIFY(activate(&window));
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(80, 80));
+        QVERIFY(activate(&other));
+        area->setVisible(false);
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 80 80"), QStringLiteral("pointerCancelled")}));
+        area->setVisible(true);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(80, 80));
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 80 80"), QStringLiteral("pointerCancelled")}));
+        area->setParentItem(nullptr);
+    }
+
     void zoomSettingsFromTicktockrc()
     {
         // ticktockrc [Input] (the input kcfg): a switched-off input zooms nothing.

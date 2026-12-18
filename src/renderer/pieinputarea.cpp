@@ -7,6 +7,7 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QKeySequence>
 #include <QNativeGestureEvent>
@@ -83,6 +84,8 @@ void PieInputArea::setController(QObject *controller)
         disconnect(m_openWatch);
         m_controller = controller;
         m_enginePressed = false; // a press made on the old one is not the new one's
+        m_regrabMouse = false;
+        m_regrabTouch = false;
         m_controllerOpen = pieOpen();
         if (controller) {
             // Any controller with a notifying `open` (PieController, ControlHost,
@@ -408,14 +411,42 @@ void PieInputArea::controllerOpenChanged()
     qCDebug(lcInput) << "controller open" << open;
     if (!open) {
         m_enginePressed = false; // a closed pie holds no press
+        m_regrabMouse = false;
+        m_regrabTouch = false;
         // Closed: a key or button still down never chooses on the next pie
         // (the pie navigation rule), and a touch held here summons nothing.
         cancelStrokes();
     }
 }
 
+bool PieInputArea::grabLostToDeactivation() const
+{
+    // An open pie holds all input until it closes (rule 1.11). A window that
+    // opens meanwhile is activated by KWin, which deactivates the pie's
+    // surface for a moment (the host asks for the keyboard back), and Qt
+    // Quick then drops every pointer grab of the deactivated window. The
+    // surface still has the pointer (an overlay over the whole screen), so
+    // the release comes to it all the same: the stroke goes on. Qt has made
+    // the window inactive before it drops the grabs.
+    return m_window && !m_window->isActive() && isVisible() && isEnabled() && pieOpen();
+}
+
+void PieInputArea::regrab(QPointerEvent *e)
+{
+    for (const QEventPoint &point : e->points()) {
+        if (!e->exclusiveGrabber(point)) {
+            e->setExclusiveGrabber(point, this);
+        }
+    }
+}
+
 void PieInputArea::mouseUngrabEvent()
 {
+    if (QGuiApplication::mouseButtons() != Qt::NoButton && grabLostToDeactivation()) {
+        qCDebug(lcInput) << "mouse grab taken by the window's deactivation; the stroke goes on";
+        m_regrabMouse = true;
+        return;
+    }
     // Another item took the pointer, or the press ended (then nothing is left
     // to forget): its release will not come here.
     cancelPointer(); // taken mid-press: the engine's press gets no release (IN-2)
@@ -427,6 +458,11 @@ void PieInputArea::touchUngrabEvent()
     // Qt Quick ungrabs each finger as it lifts, which the touch events here
     // already ended; only a grab taken away while fingers are down ends the
     // stroke without a TouchEnd.
+    if (m_touchesDown > 0 && !m_touchLifted && grabLostToDeactivation()) {
+        qCDebug(lcInput) << "touch grab taken by the window's deactivation; the stroke goes on";
+        m_regrabTouch = true;
+        return;
+    }
     if (m_touchesDown > 0 && !m_touchLifted) {
         qCDebug(lcInput) << "touch grab taken away with" << m_touchesDown << "finger(s) down";
         cancelPointer(); // IN-2
@@ -915,6 +951,31 @@ bool PieInputArea::eventFilter(QObject *watched, QEvent *e)
         && (e->type() == QEvent::TabletPress || e->type() == QEvent::TabletMove || e->type() == QEvent::TabletRelease)) {
         return penEvent(static_cast<QTabletEvent *>(e));
     }
+    if (watched == m_window && m_regrabMouse
+        && (e->type() == QEvent::MouseMove || e->type() == QEvent::MouseButtonPress || e->type() == QEvent::MouseButtonRelease)) {
+        // The stroke the window's deactivation took the grab from: its next
+        // event is this area's again, so Qt Quick delivers its moves and
+        // release here. A move with no button down, or a new press, says
+        // its release went elsewhere: the stroke is over.
+        m_regrabMouse = false;
+        auto *me = static_cast<QMouseEvent *>(e);
+        if (isVisible() && isEnabled() && pieOpen() && e->type() != QEvent::MouseButtonPress
+            && (e->type() == QEvent::MouseButtonRelease || me->buttons() != Qt::NoButton)) {
+            regrab(me);
+        } else {
+            cancelPointer();
+            cancelStrokes({QStringLiteral("mouse"), QStringLiteral("touchpad"), QStringLiteral("pen")});
+        }
+    }
+    if (watched == m_window && m_regrabTouch && (e->type() == QEvent::TouchUpdate || e->type() == QEvent::TouchEnd)) {
+        m_regrabTouch = false;
+        if (isVisible() && isEnabled() && pieOpen()) {
+            regrab(static_cast<QTouchEvent *>(e));
+        } else {
+            cancelPointer();
+            cancelStrokes({QStringLiteral("touch-screen")});
+        }
+    }
     if (watched == m_window && (e->type() == QEvent::MouseMove || e->type() == QEvent::MouseButtonPress) && !(isVisible() && isEnabled())) {
         // Hidden while no pie is open, this area is told nothing: noted here,
         // a pointer that goes away and comes back to the very pixel where it
@@ -1207,6 +1268,8 @@ void PieInputArea::itemChange(ItemChange change, const ItemChangeData &value)
         // Hidden or disabled mid-stroke: Qt Quick ungrabs, and no release or
         // TouchEnd comes. A running hold must not summon from a hidden area.
         qCDebug(lcInput) << (change == ItemVisibleHasChanged ? "hidden" : "disabled");
+        m_regrabMouse = false;
+        m_regrabTouch = false;
         cancelPointer(); // the engine's press, if any, gets no release (IN-2)
         cancelStrokes();
     }

@@ -224,11 +224,19 @@ private:
     /// whenever the scene changes under it, also when a key opens a pie).
     bool movedTo(QPointF p);
     void pointerIsAt(QPointF p);
+    /// Whether a pointer grab taken away now is taken by the window's
+    /// deactivation while the pie is open: the stroke then goes on.
+    bool grabLostToDeactivation() const;
+    /// Gives this area back the grabs its window's deactivation took, at the
+    /// next pointer event of the strokes it holds.
+    void regrab(QPointerEvent *event);
 
     QPointer<QObject> m_controller;
     bool m_enginePressed = false; ///< The controller got a pointerPressed whose release has not come: cancelPointer() ends it.
     QPointer<QQuickWindow> m_window; ///< The window whose tablet events, and mouse while this area is hidden, are watched.
     bool m_penDown = false; ///< A pen press here is not let go yet: its moves and release are this area's.
+    bool m_regrabMouse = false; ///< The window's deactivation took the mouse grab mid-press: take it back at the next mouse event.
+    bool m_regrabTouch = false; ///< The same for the touch screen's fingers that are down.
     QMetaObject::Connection m_openWatch; ///< To the controller's `open` notify signal.
     bool m_controllerOpen = false; ///< `open` as last seen.
     QString m_matrixPath;
