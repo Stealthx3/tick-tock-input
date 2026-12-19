@@ -148,6 +148,53 @@ public:
     }
 };
 
+// ControlHost with a press on the reel's letters: the pointer is the press's
+// until it is let go.
+class MockOwningController : public MockCancelController
+{
+    Q_OBJECT
+    Q_PROPERTY(bool ownsPointer READ ownsPointer)
+
+public:
+    bool owns = true; ///< Its presses own the pointer.
+    bool down = false;
+    bool ownsPointer() const
+    {
+        return owns && down;
+    }
+    Q_INVOKABLE void pointerPressed(qreal x, qreal y)
+    {
+        down = true;
+        MockPointerController::pointerPressed(x, y);
+    }
+    Q_INVOKABLE void pointerReleased(qreal x, qreal y)
+    {
+        down = false;
+        MockPointerController::pointerReleased(x, y);
+    }
+    Q_INVOKABLE void pointerCancelled()
+    {
+        down = false;
+        MockCancelController::pointerCancelled();
+    }
+    Q_INVOKABLE void dismiss()
+    {
+        calls << QStringLiteral("dismiss");
+    }
+    Q_INVOKABLE void itemContext(qreal, qreal)
+    {
+        calls << QStringLiteral("itemContext");
+    }
+    Q_INVOKABLE void turn(qreal notches)
+    {
+        calls << QStringLiteral("turn %1").arg(notches);
+    }
+    Q_INVOKABLE void twist(qreal degrees)
+    {
+        calls << QStringLiteral("twist %1").arg(degrees);
+    }
+};
+
 // A controller that knows what is aimed (version 9: the host's itemContext).
 class MockItemContextController : public MockController
 {
@@ -1339,6 +1386,139 @@ private Q_SLOTS:
         QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 70 70"), QStringLiteral("pointerCancelled")}));
         area->setVisible(true);
         QTest::touchEvent(&window, screen.get()).release(0, QPoint(70, 70));
+        area->setParentItem(nullptr);
+    }
+
+    void anOwnedMousePressHoldsEverythingElse()
+    {
+        // The reel's letters (the maintainer, 2026-12-18): from the press to
+        // its release, nothing but that pointer reaches the controller.
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockOwningController pie;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const auto wheel = [&](Qt::KeyboardModifiers mods) {
+            QWheelEvent e(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120), Qt::LeftButton, mods, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(area.get(), &e);
+        };
+        const auto keyUp = [&](int k) {
+            QKeyEvent e(QEvent::KeyRelease, k, Qt::NoModifier);
+            QCoreApplication::sendEvent(area.get(), &e);
+        };
+
+        // Only the stroke: Qt Quick's hover on the way to a press comes and goes.
+        const auto strokes = [&] {
+            const QStringList all = std::exchange(pie.calls, {});
+            return all.mid(std::max<qsizetype>(0, all.indexOf(QRegularExpression(QStringLiteral("^pointerPressed.*")))));
+        };
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+        QTest::mouseMove(&window, QPoint(60, 50));
+        QTest::mousePress(&window, Qt::RightButton, Qt::NoModifier, QPoint(60, 50));
+        QTest::mouseRelease(&window, Qt::RightButton, Qt::NoModifier, QPoint(60, 50));
+        QTest::mousePress(&window, Qt::MiddleButton, Qt::NoModifier, QPoint(60, 50)); // let go after the stroke
+        wheel(Qt::NoModifier);
+        wheel(Qt::ControlModifier);
+        for (const int k : {Qt::Key_Up, Qt::Key_Left, Qt::Key_PageDown, Qt::Key_Tab, Qt::Key_Space, Qt::Key_Menu, Qt::Key_K, Qt::Key_Return}) {
+            key(area.get(), k);
+        }
+        key(area.get(), Qt::Key_Plus, Qt::ControlModifier);
+        QMetaObject::invokeMethod(area.get(), "gamepadButton", Q_ARG(QString, QStringLiteral("B")), Q_ARG(bool, true));
+        QMetaObject::invokeMethod(area.get(), "gamepadStick", Q_ARG(QString, QStringLiteral("left")), Q_ARG(qreal, 1), Q_ARG(qreal, 0));
+        QTest::mouseMove(&window, QPoint(80, 50));
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(90, 50));
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 50 50"), QStringLiteral("pointerMoved 60 50"), QStringLiteral("pointerMoved 80 50"),
+                                         QStringLiteral("pointerMoved 90 50"), QStringLiteral("pointerReleased 90 50")}));
+        QCOMPARE(area->property("activeInput").toString(), QStringLiteral("mouse")); // no key took over
+        // What went down meanwhile does nothing as it is let go.
+        pie.calls.clear();
+        keyUp(Qt::Key_Return); // Enter would choose
+        QTest::mouseRelease(&window, Qt::MiddleButton, Qt::NoModifier, QPoint(90, 50));
+        QCOMPARE(pie.calls, QStringList());
+        // A right button that went down meanwhile, let go after the left.
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+        QTest::mousePress(&window, Qt::RightButton, Qt::NoModifier, QPoint(50, 50));
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+        QTest::mouseRelease(&window, Qt::RightButton, Qt::NoModifier, QPoint(50, 50));
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 50 50"), QStringLiteral("pointerReleased 50 50")}));
+
+        // Everything answers again at once.
+        pie.calls.clear();
+        wheel(Qt::NoModifier);
+        key(area.get(), Qt::Key_Up);
+        QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier, QPoint(50, 50));
+        QCOMPARE(pie.calls, QStringList({QStringLiteral("turn 1"), QStringLiteral("step 1"), QStringLiteral("back")}));
+
+        // Esc and Meta are the ways out.
+        pie.calls.clear();
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+        key(area.get(), Qt::Key_Escape);
+        key(area.get(), Qt::Key_Meta);
+        keyUp(Qt::Key_Meta);
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 50 50"), QStringLiteral("back"), QStringLiteral("dismiss")}));
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+
+        // A press that does not own the pointer (a dial's): as ever.
+        pie.calls.clear();
+        pie.owns = false;
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+        wheel(Qt::NoModifier);
+        QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier, QPoint(50, 50));
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 50 50"), QStringLiteral("turn 1"), QStringLiteral("back")}));
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+        area->setParentItem(nullptr);
+    }
+
+    void anOwnedFingerHoldsTheOthers()
+    {
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockOwningController pie;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        // A second finger comes, twists, pinches and goes; a third stays on.
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50));
+        QTest::touchEvent(&window, screen.get()).move(0, QPoint(60, 50));
+        QTest::touchEvent(&window, screen.get()).stationary(0).press(1, QPoint(150, 50));
+        QTest::touchEvent(&window, screen.get()).stationary(0).move(1, QPoint(150, 150));
+        QTest::touchEvent(&window, screen.get()).stationary(0).move(1, QPoint(70, 190));
+        QTest::touchEvent(&window, screen.get()).stationary(0).release(1, QPoint(70, 190));
+        QTest::touchEvent(&window, screen.get()).move(0, QPoint(70, 50));
+        QTest::touchEvent(&window, screen.get()).stationary(0).press(2, QPoint(20, 150));
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(80, 50)).stationary(2);
+        QTest::touchEvent(&window, screen.get()).move(2, QPoint(30, 160));
+        QTest::touchEvent(&window, screen.get()).release(2, QPoint(30, 160));
+        QCOMPARE(pie.calls.mid(pie.calls.indexOf(QStringLiteral("pointerPressed 50 50"))), QStringList({QStringLiteral("pointerPressed 50 50"), QStringLiteral("pointerMoved 60 50"), QStringLiteral("pointerMoved 70 50"),
+                                         QStringLiteral("pointerReleased 80 50")}));
+
+        // Held still past the hold's time and lifted: a release, not a hold.
+        pie.calls.clear();
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(60, 60));
+        QTest::qWait(650);
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(60, 60));
+        QCOMPARE(pie.calls, QStringList({QStringLiteral("pointerPressed 60 60"), QStringLiteral("pointerReleased 60 60")}));
+
+        // The grab taken away: cancelled, and the next touch is a new one.
+        pie.calls.clear();
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(70, 70));
+        area->setVisible(false);
+        QCOMPARE(pie.calls, QStringList({QStringLiteral("pointerPressed 70 70"), QStringLiteral("pointerCancelled")}));
+        area->setVisible(true);
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(70, 70));
+        pie.calls.clear();
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(40, 40));
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(40, 40));
+        QCOMPARE(pie.calls, QStringList({QStringLiteral("pointerPressed 40 40"), QStringLiteral("pointerReleased 40 40")}));
         area->setParentItem(nullptr);
     }
 

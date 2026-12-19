@@ -263,6 +263,50 @@ bool PieInputArea::pullAimed() const
     return m_controller && m_controller->property("pullAimed").toBool();
 }
 
+bool PieInputArea::strokeOwned() const
+{
+    // tick-tock-controls' ControlHost: a press on the reel's letters.
+    return m_enginePressed && m_controller && m_controller->property("ownsPointer").toBool();
+}
+
+bool PieInputArea::withhold(const RawEvent &raw)
+{
+    const std::string key = raw.device + ":" + raw.control;
+    const bool down = raw.event == "press" || raw.event == "key";
+    if ((raw.event == "release" || raw.event == "key-release") && m_withheld.erase(key) > 0) {
+        return true; // it went down under the stroke: letting it go means nothing
+    }
+    if (down) {
+        m_withheld.erase(key); // pressed again: the release was lost
+    }
+    if (!strokeOwned()) {
+        return false;
+    }
+    // One pointer drives the mouse's and the touchpad's rows (a Wayland client
+    // cannot tell them apart).
+    const auto pointer = [](const std::string &device) {
+        return device == "touchpad" ? std::string("mouse") : device;
+    };
+    if (pointer(raw.device) == pointer(m_strokeDevice)
+        && (raw.event == "move" || ((raw.event == "press" || raw.event == "release") && raw.control == m_strokeControl))) {
+        return false; // the stroke itself
+    }
+    if (raw.device == "keyboard") {
+        // The ways out, as the matrix has them: Esc goes back, Meta closes.
+        if (const MatrixRow *row = m_router->matrix().row(raw.device)) {
+            for (const Binding &b : row->bindings) {
+                if (b.event == raw.event && b.control == raw.control && (b.intent == "back" || b.intent == "dismiss")) {
+                    return false;
+                }
+            }
+        }
+    }
+    if (down) {
+        m_withheld.insert(key);
+    }
+    return true;
+}
+
 int PieInputArea::touchHoldMs() const
 {
     const HoldTiming *h = m_router ? m_router->matrix().holdTiming("touch-screen") : nullptr;
@@ -481,6 +525,10 @@ bool PieInputArea::route(const RawEvent &raw)
             return false;
         }
     }
+    if (withhold(raw)) {
+        qCDebug(lcInput) << raw.device.c_str() << raw.event.c_str() << raw.control.c_str() << "withheld: the controller owns the pointer";
+        return true;
+    }
     const std::string before = m_router->activeInput();
     const std::vector<Intent> intents = m_router->handle(raw, PieState{pieOpen(), controlActive(), pullAimed(), m_onTimepiece, m_overList, m_listOlderUp});
     qCDebug(lcInput) << raw.device.c_str() << raw.event.c_str() << raw.control.c_str() << raw.x << raw.y << "->" << intents.size() << "intent(s)";
@@ -491,6 +539,10 @@ bool PieInputArea::route(const RawEvent &raw)
     updateActivateHeld(); // before the intents: it is false by the time of a select
     const bool held = !intents.empty() || m_router->matched();
     for (const Intent &i : intents) {
+        if (i.kind == IntentKind::Press) {
+            m_strokeDevice = raw.device;
+            m_strokeControl = raw.control;
+        }
         apply(i);
     }
     return held;
@@ -986,6 +1038,27 @@ bool PieInputArea::eventFilter(QObject *watched, QEvent *e)
     return QQuickItem::eventFilter(watched, e);
 }
 
+void PieInputArea::ownedTouch(QTouchEvent *e)
+{
+    // No hold either: a finger resting on the letters is still the stroke.
+    m_holdTimer.stop();
+    m_holdArmed = false;
+    for (const QEventPoint &tp : e->points()) {
+        if (tp.id() != m_strokeTouch || tp.state() == QEventPoint::Stationary) {
+            continue;
+        }
+        const QPointF p = tp.position();
+        movedTo(p);
+        const bool lifted = tp.state() == QEventPoint::Released;
+        if (lifted && m_touchesDown > 0) {
+            m_multiTouch = true; // the fingers left do nothing, down to the last
+        }
+        route({"touch-screen", lifted ? "release" : "move", "", p.x(), p.y(), 0});
+        break;
+    }
+    e->accept();
+}
+
 void PieInputArea::touchEvent(QTouchEvent *e)
 {
     if (e->points().isEmpty()) {
@@ -1003,6 +1076,13 @@ void PieInputArea::touchEvent(QTouchEvent *e)
     if (e->type() == QEvent::TouchBegin) {
         // A new touch: whatever an earlier one left (a lost TouchEnd) is over.
         m_multiTouch = false;
+        if (m_strokeDevice == "touch-screen" && strokeOwned()) {
+            cancelPointer();
+        }
+        m_strokeTouch = e->points().first().id();
+    } else if (m_strokeDevice == "touch-screen" && strokeOwned()) {
+        ownedTouch(e);
+        return;
     }
     const QPointF p = e->points().first().position();
     // Qt 6.12 also reports a hover from the mouse's pointer where the finger is:
