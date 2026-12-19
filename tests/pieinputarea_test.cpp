@@ -1305,6 +1305,36 @@ private Q_SLOTS:
         area->setParentItem(nullptr);
     }
 
+    void whereThePointerRestsIsNoInputOnANewSurface()
+    {
+        // The Menu key opens a context pie at the focused file, on a surface
+        // of its own: the pointer, left alone somewhere else, is under it and
+        // reported for the first time. It aimed the slice nearest to it.
+        for (const bool byKey : {true, false}) {
+            QQuickWindow window;
+            window.resize(200, 200);
+            MockController pie;
+            pie.controlActive = false;
+            auto area = makeArea(&pie);
+            QVERIFY(area);
+            area->setParentItem(window.contentItem());
+            area->setSize(QSizeF(200, 200));
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            if (byKey) {
+                QVERIFY(QMetaObject::invokeMethod(area.get(), "openedByKey"));
+            }
+            pie.calls.clear();
+            QTest::mouseMove(&window, byKey ? QPoint(150, 120) : QPoint(151, 121));
+            QTest::qWait(60);
+            QCOMPARE(pie.calls.filter(QStringLiteral("pointerMoved")).isEmpty(), byKey);
+            // Then it moves, however little: the mouse's again.
+            QTest::mouseMove(&window, QPoint(149, 120));
+            QTRY_VERIFY(pie.calls.contains(QStringLiteral("pointerMoved 149 120")));
+            area->setParentItem(nullptr);
+        }
+    }
+
     void metaClosesAnOpenPie()
     {
         // HS-18 (version 11): Meta tapped with a pie open closes it whole.

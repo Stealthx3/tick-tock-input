@@ -750,6 +750,10 @@ void PieInputArea::notePointer(QPointF p)
 
 bool PieInputArea::movedTo(QPointF p)
 {
+    if (m_restsNext) {
+        pointerIsAt(p);
+        return false;
+    }
     if (m_lastPointer && *m_lastPointer == p && !m_pointerLeft) {
         return false;
     }
@@ -757,8 +761,14 @@ bool PieInputArea::movedTo(QPointF p)
     return true;
 }
 
+void PieInputArea::openedByKey()
+{
+    m_restsNext = true;
+}
+
 void PieInputArea::pointerIsAt(QPointF p)
 {
+    m_restsNext = false;
     m_lastPointer = p;
     m_pointerLeft = false;
 }

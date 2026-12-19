@@ -92,6 +92,13 @@ public:
     QString lastError() const;
     bool activateHeld() const;
 
+    /// A key opened the pie, at the focused item (the Menu key, rule 2.18), on
+    /// a surface this area has not seen the pointer on yet: where it is first
+    /// found is where it rests, not motion, so it aims nothing. Without this
+    /// the pie pointed at the slice nearest a mouse nobody touched, and the
+    /// arrow keys went on from there. Call it as the pie opens.
+    Q_INVOKABLE void openedByKey();
+
     /// The host reports a modifier tapped alone, which KWin delivers through
     /// its modifier-only shortcuts (Meta), with the pointer position.
     Q_INVOKABLE void modifierTapped(const QString &key, qreal x, qreal y);
@@ -234,6 +241,7 @@ private:
     /// so a pinch does not also turn the control (IN-7).
     void twoFinger(const char *device, qreal logScale, qreal degrees, QPointF at, qreal &acc);
     void resetTwoFinger();
+    bool m_restsNext = false; ///< openedByKey(): the next pointer report only says where it rests.
     /// Whether a pointer report at `p` is motion: false when the pointer is
     /// where it last was (Qt Quick re-sends hover events at a still pointer
     /// whenever the scene changes under it, also when a key opens a pie).
