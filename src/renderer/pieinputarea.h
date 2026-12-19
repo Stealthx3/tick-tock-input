@@ -11,6 +11,10 @@
 // pull, step2, stepStop, primaryAction and secondaryAction reach only a
 // controller that has them (a controller without step2 gets a step; without
 // the last three, nothing).
+// A controller whose `ownsPointer` is true while a press is down (the A to Z
+// reel's letters) keeps that press's pointer to itself: until its release it
+// gets only that pointer's moves and the release, and what leaves the pie
+// from the keyboard (Esc, Meta). Everything else is held and does nothing.
 // Qt has no gamepad input: a gamepad source (release 2, or a test) reports
 // buttons, sticks and triggers through gamepadButton, gamepadStick and
 // gamepadTrigger, as the controller row of the matrix names them.
@@ -34,6 +38,8 @@
 
 #include <memory>
 #include <optional>
+#include <set>
+#include <string>
 
 class PieInputArea : public QQuickItem
 {
@@ -172,6 +178,15 @@ private:
     bool pieOpen() const;
     bool controlActive() const;
     bool pullAimed() const;
+    /// The controller keeps the pointer of the press it has now (its
+    /// `ownsPointer`), from the press until its release.
+    bool strokeOwned() const;
+    /// While strokeOwned(): whether `raw` does nothing. A button or key that
+    /// went down meanwhile does nothing as it is let go either, later too.
+    bool withhold(const ticktock::input::RawEvent &raw);
+    /// A touch event while one finger's stroke is owned: only that finger's
+    /// moves and lift count.
+    void ownedTouch(QTouchEvent *event);
     /// The touch screen's hold from the matrix, or the placeholder.
     int touchHoldMs() const;
     /// How long the touch that `end` lifts was down, by the events' times.
@@ -233,6 +248,10 @@ private:
 
     QPointer<QObject> m_controller;
     bool m_enginePressed = false; ///< The controller got a pointerPressed whose release has not come: cancelPointer() ends it.
+    std::string m_strokeDevice; ///< What made that press: its matrix row and button.
+    std::string m_strokeControl;
+    int m_strokeTouch = -1; ///< The finger that began the touch, by its point id.
+    std::set<std::string> m_withheld; ///< "<input>:<control>" that went down under an owned stroke and is not up yet.
     QPointer<QQuickWindow> m_window; ///< The window whose tablet events, and mouse while this area is hidden, are watched.
     bool m_penDown = false; ///< A pen press here is not let go yet: its moves and release are this area's.
     bool m_regrabMouse = false; ///< The window's deactivation took the mouse grab mid-press: take it back at the next mouse event.
