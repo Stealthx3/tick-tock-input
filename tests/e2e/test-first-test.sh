@@ -47,6 +47,12 @@ h="$TT_HOME"; r="$h/result"
 # What this script starts is killed by PID: dash's $(jobs -p) is always empty.
 pids=""
 trap 'kill $pids 2>/dev/null' EXIT
+# One fake input device for the whole session, as a computer keeps its
+# mouse: the nested KWin has none of its own, and each $TT_FAKE call adds one
+# and takes it away again, so the seat would gain and lose its pointer with
+# every call (tick-tock-table#141, tick-tock-home-search#130).
+"$TT_FAKE" sleep 600000 &
+pids="$pids $!"
 prop() {
     dbus-send --session --print-reply=literal --dest=org.ticktock.FirstTest /Pie org.freedesktop.DBus.Properties.Get \
         string:org.ticktock.FirstTest "string:$1" 2>/dev/null | sed 's/^ *variant *//; s/^ *//; s/ *$//'
