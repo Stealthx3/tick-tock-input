@@ -14,6 +14,8 @@
 #include <QObject>
 #include <QStringList>
 
+#include <keyboardrule.h>
+
 #include <memory>
 
 class QFileSystemWatcher;
@@ -56,6 +58,7 @@ private:
     QFileSystemWatcher *m_fileWatcher = nullptr;
     QString m_file;
     QStringList m_counted;
+    ticktock::input::MachineInfo m_machine;
     bool m_ok = false;
     bool m_present = true;
 };

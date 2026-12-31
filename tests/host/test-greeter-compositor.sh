@@ -72,6 +72,17 @@ case $status in
         ;;
     *) echo "FAIL: keyboard-present exit $status:"; cat "$dir/list"; fail=1 ;;
 esac
+# The machine comes from DMI: a Steam Deck's is named in --list.
+mkdir -p "$dir/dmi"
+echo Valve >"$dir/dmi/sys_vendor"
+echo Galileo >"$dir/dmi/product_name"
+if TICKTOCK_DMI_DIR="$dir/dmi" "$TOOL" --list 2>&1 | grep -qxF "machine: Valve Galileo (a handheld with no keyboard on its built-in keyboard port)"; then
+    echo "ok: keyboard-present names a Steam Deck"
+elif TICKTOCK_DMI_DIR="$dir/dmi" "$TOOL" --list 2>&1 | grep -q 'cannot load libudev'; then
+    echo "note: no libudev here; the machine line was not checked"
+else
+    echo "FAIL: no machine line for a Steam Deck:"; TICKTOCK_DMI_DIR="$dir/dmi" "$TOOL" --list 2>&1 | head -3; fail=1
+fi
 TICKTOCK_KEYBOARD_PRESENT=0 "$TOOL"; [ $? = 1 ] || { echo "FAIL: forced 0"; fail=1; }
 TICKTOCK_KEYBOARD_PRESENT=1 "$TOOL"; [ $? = 0 ] || { echo "FAIL: forced 1"; fail=1; }
 "$TOOL" --bogus 2>/dev/null; [ $? = 2 ] || { echo "FAIL: bad argument"; fail=1; }

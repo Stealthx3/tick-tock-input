@@ -2,10 +2,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // The rule "a real keyboard is connected" (src/core/keyboardrule.h) against
-// recorded udev property sets: what `udevadm info` lists for each
-// /dev/input/eventN, with the parent inputN's KEY, PRODUCT and NAME, from
-// 64-bit machines. Names are generic; vendor and product numbers other than
-// Valve's are made up.
+// udev property sets: what `udevadm info` lists for each /dev/input/eventN,
+// with the parent inputN's KEY, PRODUCT and NAME, from 64-bit machines.
+//
+// Read from real devices (KEY, bus, vendor and product, and the ID_INPUT
+// flags; the input and event numbers in DEVPATH and the version in PRODUCT
+// are placeholders):
+//   - the four Steam Deck OLED nodes (deck*), on Fedora 45;
+//   - the wireless mouse with a keyboard on its node (its vendor and product
+//     numbers are placeholders too).
+// Every other set is written by hand after typical udevadm output, not
+// recorded from one machine; their names are generic and their vendor and
+// product numbers, other than Valve's, made up.
 
 #include <keyboardrule.h>
 
@@ -44,32 +52,77 @@ const DeviceProperties laptopKeyboard = {
     {"KEY", "402000000 3803078f800d001 feffffdfffefffff fffffffffffffffe"},
 };
 
-// A handheld's own AT keyboard: volume keys only.
-const DeviceProperties handheldVolumeKeys = {
+// Steam Deck OLED: its built-in keyboard port reports a laptop's full key
+// map, though the machine has no keyboard there.
+const DeviceProperties deckBuiltInPort = {
     {"DEVPATH", "/devices/platform/i8042/serio0/input/input0/event0"},
     {"ID_INPUT", "1"},
     {"ID_INPUT_KEY", "1"},
     {"ID_INPUT_KEYBOARD", "1"},
-    {"PRODUCT", "11/1/1/ab83"},
+    {"PRODUCT", "11/1/1/0"},
     {"NAME", "\"AT Translated Set 2 keyboard\""},
-    {"KEY", "c000000000000 0"},
+    {"KEY", "402000007 ff803078f800d001 feffffdfffcfffff fffffffffffffffe"},
 };
 
-// A handheld's built-in controller in its default mouse-and-keyboard mode:
-// nearly a full keyboard, and no joystick flag.
-const DeviceProperties handheldController = {
+// Steam Deck OLED: the built-in controller in its default mouse-and-keyboard
+// mode; its keyboard node has letter and number keys.
+const DeviceProperties deckControllerKeys = {
     {"DEVPATH", "/devices/pci0000:00/0000:00:08.1/0000:04:00.4/usb3/3-3/3-3:1.0/usb-hid/input/input8/event8"},
     {"ID_INPUT", "1"},
     {"ID_INPUT_KEY", "1"},
     {"ID_INPUT_KEYBOARD", "1"},
-    {"ID_INPUT_MOUSE", "1"},
     {"ID_BUS", "usb"},
-    {"ID_VENDOR_ID", "28de"},
-    {"ID_MODEL_ID", "1205"},
-    {"PRODUCT", "3/28de/1205/111"},
+    {"PRODUCT", "3/28de/1205/0"},
     {"NAME", "\"Valve Software Steam Controller\""},
+    {"KEY", "e080ffdf01cfffff fffffffffffffffe"},
+};
+
+// Steam Deck OLED: the controller's mouse node.
+const DeviceProperties deckControllerMouse = {
+    {"DEVPATH", "/devices/pci0000:00/0000:00:08.1/0000:04:00.4/usb3/3-3/3-3:1.0/usb-hid/input/input9/event9"},
+    {"ID_INPUT", "1"},
+    {"ID_INPUT_MOUSE", "1"},
+    {"PRODUCT", "3/28de/1205/0"},
+    {"NAME", "\"Valve Software Steam Controller\""},
+    {"KEY", "30000 0 0 0 0"},
+};
+
+// Steam Deck OLED: the gamepad node.
+const DeviceProperties deckGamepad = {
+    {"DEVPATH", "/devices/pci0000:00/0000:00:08.1/0000:04:00.4/usb3/3-3/3-3:1.2/usb-hid/input/input10/event10"},
+    {"ID_INPUT", "1"},
+    {"ID_INPUT_JOYSTICK", "1"},
+    {"PRODUCT", "3/28de/1205/0"},
+    {"NAME", "\"Steam Deck\""},
+};
+
+// A wireless mouse with a keyboard on its node: extra buttons sent as keys.
+const DeviceProperties mouseWithKeyboardNode = {
+    {"DEVPATH", "/devices/pci0000:00/0000:00:14.0/usb1/1-6/1-6:1.2/usb-hid/input/input20/event10"},
+    {"ID_INPUT", "1"},
+    {"ID_INPUT_MOUSE", "1"},
+    {"ID_INPUT_KEY", "1"},
+    {"ID_INPUT_KEYBOARD", "1"},
+    {"ID_BUS", "usb"},
+    {"PRODUCT", "3/1a2b/9c8d/0"},
+    {"NAME", "\"Wireless mouse\""},
+    {"KEY", "3f00733fff 0 0 483ffff17aff32d bfd4444600000000 ffff0001 130ff38b17d007 ffff7bfad9415fff ffbeffdfffefffff fffffffffffffffe"},
+};
+
+// A keyboard with a touchpad on the same node (written by hand): counts.
+const DeviceProperties keyboardWithTouchpadNode = {
+    {"DEVPATH", "/devices/pci0000:00/0000:00:14.0/usb1/1-7/1-7:1.0/usb-hid/input/input22/event12"},
+    {"ID_INPUT", "1"},
+    {"ID_INPUT_KEY", "1"},
+    {"ID_INPUT_KEYBOARD", "1"},
+    {"ID_INPUT_TOUCHPAD", "1"},
+    {"PRODUCT", "3/1a2b/4e5f/111"},
     {"KEY", fullKeys},
 };
+
+const MachineInfo deckOled{"Valve", "Galileo"};
+const MachineInfo deckLcd{"Valve", "Jupiter"};
+const MachineInfo someLaptop{"Example Vendor", "Example Laptop 14"};
 
 // The same vendor seen only through PRODUCT (no USB parent properties).
 const DeviceProperties valveByProduct = {
@@ -208,8 +261,13 @@ private Q_SLOTS:
         QTest::newRow("usb keyboard") << usbKeyboard << true << QStringLiteral("keyboard with letter");
         QTest::newRow("laptop keyboard") << laptopKeyboard << true << QStringLiteral("keyboard with letter");
         QTest::newRow("bluetooth le keyboard (uhid)") << bluetoothLeKeyboard << true << QStringLiteral("keyboard with letter");
-        QTest::newRow("handheld volume keys") << handheldVolumeKeys << false << QStringLiteral("lacks number keys");
-        QTest::newRow("handheld built-in controller") << handheldController << false << QStringLiteral("Valve");
+        QTest::newRow("deck controller keys") << deckControllerKeys << false << QStringLiteral("Valve");
+        QTest::newRow("deck controller mouse") << deckControllerMouse << false << QStringLiteral("not a keyboard");
+        QTest::newRow("deck gamepad") << deckGamepad << false << QStringLiteral("not a keyboard");
+        QTest::newRow("mouse with a keyboard on its node") << mouseWithKeyboardNode << false << QStringLiteral("a mouse that also reports keys");
+        QTest::newRow("keyboard with a touchpad on its node") << keyboardWithTouchpadNode << true << QStringLiteral("keyboard with letter");
+        // With no machine known, the built-in port is a laptop's keyboard.
+        QTest::newRow("built-in port, no machine") << deckBuiltInPort << true << QStringLiteral("keyboard with letter");
         QTest::newRow("valve by PRODUCT only") << valveByProduct << false << QStringLiteral("Valve");
         QTest::newRow("power button") << powerButton << false << QStringLiteral("lacks number keys");
         QTest::newRow("video bus") << videoBus << false << QStringLiteral("lacks number keys");
@@ -238,15 +296,42 @@ private Q_SLOTS:
         QVERIFY2(QString::fromStdString(v.reason).contains(reason), v.reason.c_str());
     }
 
+    // The machine decides for the built-in keyboard port.
+    void builtInPortByMachine()
+    {
+        QVERIFY(!judgeKeyboard(deckBuiltInPort, deckOled, 64).counts);
+        QVERIFY(QString::fromStdString(judgeKeyboard(deckBuiltInPort, deckOled, 64).reason).contains(QStringLiteral("Steam Deck (OLED)")));
+        QVERIFY(!judgeKeyboard(deckBuiltInPort, deckLcd, 64).counts);
+        QVERIFY(judgeKeyboard(deckBuiltInPort, someLaptop, 64).counts);
+        QVERIFY(judgeKeyboard(laptopKeyboard, someLaptop, 64).counts);
+        // Only the built-in port: a USB keyboard on a Deck still counts.
+        QVERIFY(judgeKeyboard(usbKeyboard, deckOled, 64).counts);
+        QVERIFY(judgeKeyboard(bluetoothLeKeyboard, deckOled, 64).counts);
+        // Exact names only.
+        QVERIFY(judgeKeyboard(deckBuiltInPort, MachineInfo{"Valve", "Galileo 2"}, 64).counts);
+        QVERIFY(handheldWithoutBuiltInKeyboard(deckOled));
+        QVERIFY(!handheldWithoutBuiltInKeyboard(someLaptop));
+    }
+
     void anyOf()
     {
-        // A handheld with nothing plugged in: no real keyboard.
-        const std::vector<DeviceProperties> handheld = {powerButton, videoBus, lidSwitch, handheldVolumeKeys, handheldController, steamVirtualGamepad};
-        QVERIFY(!anyRealKeyboard(handheld, 64));
+        // A Steam Deck OLED with nothing plugged in: no real keyboard.
+        const std::vector<DeviceProperties> deck = {powerButton, videoBus, lidSwitch, deckBuiltInPort, deckControllerKeys, deckControllerMouse, deckGamepad, steamVirtualGamepad};
+        QVERIFY(!anyRealKeyboard(deck, deckOled, 64));
+        QVERIFY(!anyRealKeyboard(deck, deckLcd, 64));
         // The same with a USB keyboard plugged in.
-        std::vector<DeviceProperties> plugged = handheld;
+        std::vector<DeviceProperties> plugged = deck;
         plugged.push_back(usbKeyboard);
-        QVERIFY(anyRealKeyboard(plugged, 64));
+        QVERIFY(anyRealKeyboard(plugged, deckOled, 64));
+        // The Deck with only the mouse that has a keyboard on its node.
+        std::vector<DeviceProperties> mouseOnly = deck;
+        mouseOnly.push_back(mouseWithKeyboardNode);
+        QVERIFY(!anyRealKeyboard(mouseOnly, deckOled, 64));
+        // That mouse alone, and with a USB keyboard.
+        QVERIFY(!anyRealKeyboard({mouseWithKeyboardNode}, someLaptop, 64));
+        QVERIFY(anyRealKeyboard({mouseWithKeyboardNode, usbKeyboard}, someLaptop, 64));
+        // A laptop counts its own keyboard (the same port as the Deck's).
+        QVERIFY(anyRealKeyboard({powerButton, lidSwitch, deckBuiltInPort}, someLaptop, 64));
         QVERIFY(!anyRealKeyboard({}, 64));
     }
 };

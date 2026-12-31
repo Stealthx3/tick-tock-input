@@ -37,6 +37,10 @@ KeyboardPresence::KeyboardPresence(QObject *parent)
         return;
     }
 
+    m_machine = readMachine();
+    if (const HandheldModel *handheld = handheldWithoutBuiltInKeyboard(m_machine)) {
+        qCInfo(lcKeyboard).nospace() << "this machine is a " << handheld->name << ": its built-in keyboard port does not count";
+    }
     m_udev = std::make_unique<Udev>();
     if (!m_udev->ok()) {
         qCWarning(lcKeyboard) << "cannot read udev:" << QString::fromStdString(m_udev->error());
@@ -74,7 +78,7 @@ void KeyboardPresence::check()
     }
     QStringList counted;
     for (const DeviceProperties &device : *devices) {
-        const KeyboardVerdict verdict = judgeKeyboard(device);
+        const KeyboardVerdict verdict = judgeKeyboard(device, m_machine);
         const auto name = device.find("NAME");
         const auto node = device.find("DEVNAME");
         const QString label = (node != device.end() ? QString::fromStdString(node->second) : u"?"_s) + u' '

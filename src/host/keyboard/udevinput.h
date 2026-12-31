@@ -46,6 +46,10 @@ private:
     std::unique_ptr<Private> d;
 };
 
+/// The machine from DMI (sys_vendor, product_name), readable by everyone.
+/// TICKTOCK_DMI_DIR reads another folder (tests).
+MachineInfo readMachine();
+
 /// The verdict the environment forces, for tests and nested sessions:
 /// TICKTOCK_KEYBOARD_PRESENT=1 (a keyboard) or 0 (none). Empty when unset.
 std::optional<bool> forcedKeyboardPresence();

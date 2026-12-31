@@ -67,9 +67,15 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "keyboard-present: %s\n", udev.error().c_str());
         return 2;
     }
+    const MachineInfo machine = readMachine();
+    if (list) {
+        const HandheldModel *handheld = handheldWithoutBuiltInKeyboard(machine);
+        std::printf("machine: %s %s%s\n", machine.vendor.empty() ? "(unknown)" : machine.vendor.c_str(), machine.product.c_str(),
+                    handheld ? " (a handheld with no keyboard on its built-in keyboard port)" : "");
+    }
     bool present = false;
     for (const DeviceProperties &device : *devices) {
-        const KeyboardVerdict verdict = judgeKeyboard(device);
+        const KeyboardVerdict verdict = judgeKeyboard(device, machine);
         present = present || verdict.counts;
         if (list) {
             std::string name = get(device, "NAME");

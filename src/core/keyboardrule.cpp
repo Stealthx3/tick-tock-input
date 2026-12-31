@@ -84,7 +84,22 @@ bool bitmapHasKey(const std::string &bitmap, int code, int wordBits)
     return (bits >> (code % wordBits)) & 1ULL;
 }
 
+const HandheldModel *handheldWithoutBuiltInKeyboard(const MachineInfo &machine)
+{
+    for (const HandheldModel &model : handheldsWithoutBuiltInKeyboard) {
+        if (machine.vendor == model.vendor && machine.product == model.product) {
+            return &model;
+        }
+    }
+    return nullptr;
+}
+
 KeyboardVerdict judgeKeyboard(const DeviceProperties &device, int wordBits)
+{
+    return judgeKeyboard(device, MachineInfo{}, wordBits);
+}
+
+KeyboardVerdict judgeKeyboard(const DeviceProperties &device, const MachineInfo &machine, int wordBits)
 {
     if (value(device, "ID_INPUT_KEYBOARD") != "1") {
         return {false, "not a keyboard (no ID_INPUT_KEYBOARD)"};
@@ -102,6 +117,15 @@ KeyboardVerdict judgeKeyboard(const DeviceProperties &device, int wordBits)
     if (vendorOf(device) == "28de") {
         return {false, "Valve device (vendor 28de): a built-in or Steam controller"};
     }
+    if (value(device, "ID_INPUT_MOUSE") == "1") {
+        return {false, "a mouse that also reports keys on its node"};
+    }
+    // The built-in keyboard port: i8042, bus 0x11 in PRODUCT.
+    if (value(device, "DEVPATH").rfind("/devices/platform/i8042/", 0) == 0 || product.rfind("11/", 0) == 0) {
+        if (const HandheldModel *handheld = handheldWithoutBuiltInKeyboard(machine)) {
+            return {false, std::string("built-in keyboard port of a ") + handheld->name + ", which has no keyboard there"};
+        }
+    }
     const std::string key = value(device, "KEY");
     for (const KeyRange &range : letterAndNumberKeys) {
         for (int code = range.first; code <= range.last; ++code) {
@@ -113,11 +137,16 @@ KeyboardVerdict judgeKeyboard(const DeviceProperties &device, int wordBits)
     return {true, "keyboard with letter and number keys"};
 }
 
+bool anyRealKeyboard(const std::vector<DeviceProperties> &devices, const MachineInfo &machine, int wordBits)
+{
+    return std::any_of(devices.begin(), devices.end(), [&](const DeviceProperties &d) {
+        return judgeKeyboard(d, machine, wordBits).counts;
+    });
+}
+
 bool anyRealKeyboard(const std::vector<DeviceProperties> &devices, int wordBits)
 {
-    return std::any_of(devices.begin(), devices.end(), [wordBits](const DeviceProperties &d) {
-        return judgeKeyboard(d, wordBits).counts;
-    });
+    return anyRealKeyboard(devices, MachineInfo{}, wordBits);
 }
 
 }

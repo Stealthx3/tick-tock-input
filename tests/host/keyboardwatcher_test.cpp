@@ -362,6 +362,35 @@ private Q_SLOTS:
         stopKWin(k);
     }
 
+    // Today's behaviour, not a promise: a mode picked in the Timepiece's pie
+    // lasts for the session only. At the next login with no keyboard the
+    // watcher sets 2 again, and the user's pick is what it puts back.
+    void userChoiceAtTheNextLogin()
+    {
+        auto *k = startKWin<FakeKWinMode>();
+        {
+            AutoShow a(QDBusConnection::sessionBus(), stateFile());
+            QTRY_COMPARE(a.backend(), AutoShow::Backend::Mode);
+            a.setKeyboardPresent(false);
+            QTRY_COMPARE(k->m_mode.load(), 2);
+            inThread(k, [k] {
+                k->userSetsMode(0);
+            });
+            QTest::qWait(100);
+            QVERIFY(a.restore()); // the session ends
+            QCOMPARE(k->m_mode.load(), 0);
+            QVERIFY(!QFile::exists(stateFile()));
+        }
+        {
+            AutoShow a(QDBusConnection::sessionBus(), stateFile()); // the next login
+            a.setKeyboardPresent(false);
+            QTRY_COMPARE(k->m_mode.load(), 2);
+            QVERIFY(a.restore());
+            QCOMPARE(k->m_mode.load(), 0);
+        }
+        stopKWin(k);
+    }
+
     // A user who already had mode 2: nothing to change, nothing to put back.
     void alreadyAnyInput()
     {
