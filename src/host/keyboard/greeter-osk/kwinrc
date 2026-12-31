@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Read by the login screen's KWin (6.7 and later) only when no real keyboard
+# is connected: greeter-compositor puts this folder first in XDG_CONFIG_DIRS.
+# 2 = show the on-screen keyboard on every text field, whatever moved the
+# focus there (KWin's VirtualKeyboardVisibility::AnyInput).
+[Wayland]
+VirtualKeyboardMode=2

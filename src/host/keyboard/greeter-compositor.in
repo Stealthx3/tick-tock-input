@@ -1,0 +1,61 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# greeter-compositor [KWIN ARGUMENTS...]: the login screen's compositor, for
+# SDDM's CompositorCommand (development units only; tick-tock-shell's
+# dev-unit script points SDDM at it). It starts kwin_wayland with the
+# arguments it was given, so that Plasma Keyboard shows by itself in the
+# password field when no real keyboard is connected
+# (src/core/keyboardrule.h; `keyboard-present --list` says why).
+#
+# With no real keyboard, KWin is told to show its input method on every text
+# field, whatever moved the focus there:
+#   - KWin 6.6 reads KWIN_IM_SHOW_ALWAYS=1 when it starts;
+#   - KWin 6.7 and later dropped that variable and read the mode from kwinrc
+#     ([Wayland] VirtualKeyboardMode=2, "any input"): a kwinrc holding only that
+#     key goes first in XDG_CONFIG_DIRS. The greeter user's own kwinrc still
+#     wins if it sets the key.
+# Each KWin ignores the other's setting, so both are set. With a keyboard, or
+# when udev cannot be read, nothing changes.
+#
+# Plasma Keyboard is KWin's input method unless the caller chose one with
+# --inputmethod.
+#
+# Environment (tests only):
+#   TICKTOCK_KEYBOARD_PRESENT_TOOL  another keyboard-present
+#   TICKTOCK_GREETER_KWIN           another compositor to run
+#   TICKTOCK_GREETER_OSK_CONFIG     another folder holding the kwinrc above
+#   TICKTOCK_KEYBOARD_PRESENT       1 or 0 forces keyboard-present's answer
+
+KEYBOARD_PRESENT="${TICKTOCK_KEYBOARD_PRESENT_TOOL:-@TICKTOCK_KEYBOARD_PRESENT@}"
+KWIN="${TICKTOCK_GREETER_KWIN:-kwin_wayland}"
+OSK_CONFIG="${TICKTOCK_GREETER_OSK_CONFIG:-@TICKTOCK_GREETER_OSK_CONFIG@}"
+
+log() {
+    echo "greeter-compositor: $*" >&2
+    command -v logger >/dev/null 2>&1 && logger -t tick-tock-greeter -- "$*" 2>/dev/null
+    return 0
+}
+
+"$KEYBOARD_PRESENT"
+present=$?
+case $present in
+    0) log "a real keyboard is connected; the on-screen keyboard shows only on touch" ;;
+    1)
+        log "no real keyboard; the on-screen keyboard shows on every text field"
+        export KWIN_IM_SHOW_ALWAYS=1
+        export XDG_CONFIG_DIRS="$OSK_CONFIG:${XDG_CONFIG_DIRS:-/etc/xdg}"
+        ;;
+    *) log "cannot tell whether a keyboard is connected (status $present); KWin starts unchanged" ;;
+esac
+
+has_input_method=0
+for arg in "$@"; do
+    case $arg in
+        --inputmethod | --inputmethod=*) has_input_method=1 ;;
+    esac
+done
+[ "$has_input_method" = 1 ] || set -- "$@" --inputmethod plasma-keyboard
+
+exec "$KWIN" "$@"

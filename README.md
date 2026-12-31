@@ -23,6 +23,10 @@ Intents (summon, aim, step, select, back, home, feedback) from mouse, touchpad, 
 
 <sub><b>Aiming the home pie.</b> Meta opened it at the pointer; a short move toward the top slice aims Apps, and the hub names it. Nothing is chosen until a click or a release. The pie engine draws the pie, and this layer turns each device's input into these steps. Captured from the release 1 candidate in a nested KWin (KDE Plasma 6, 1280 × 800, the Ember theme).</sub>
 
+## On-screen keyboard with no keyboard connected
+
+When no real keyboard is connected, Plasma Keyboard appears on every text field that gets focus, however the focus got there. That covers the Tick-Tock session, its lock screen and the login screen. With a keyboard connected, nothing changes. This project gives the rule for "a real keyboard is connected" (`keyboard-present`), the login screen's compositor wrapper (`greeter-compositor`) and the session's watcher (`keyboard-watcher`). How they work, by KWin release: [docs/onscreen-keyboard.md](docs/onscreen-keyboard.md).
+
 ## Roadmap
 
 Tick-Tock grows one form factor at a time, on the same pie engine. Every release keeps the earlier ones working.
