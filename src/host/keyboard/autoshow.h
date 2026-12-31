@@ -20,6 +20,22 @@
 // applet) is theirs: it is never overwritten, and then nothing is put back.
 // What to put back is kept in a small state file, so a session that crashed
 // is put right by the next run (or by `keyboard-watcher --restore`).
+//
+// On KWin 6.7+, a mode the user picks away from the 2 the watcher set
+// ("Never by itself", "With touch") is remembered in the state file: the
+// watcher then leaves `mode` alone, at later logins and at each plug or
+// unplug, until the user picks 2 themselves. "Show keyboard" items set 2 for a
+// moment and put the old value back, so a 2 counts as the user's only once it
+// has settled: the keyboard hidden and the value unchanged for settleTime(),
+// or as read when the watcher starts. Not on 6.6: there the way back would be
+// turning `enabled` on, which is also what showing the keyboard by hand does
+// (the lock screen's button leaves it on), so the two cannot be told apart.
+//
+// KWin 6.6 with KWIN_IM_SHOW_ALWAYS=1 and a real keyboard: when something else
+// turns `enabled` on to show the keyboard by hand, the watcher turns it off
+// again once the keyboard has shown and hidden, as a keyboard shown by hand
+// should. While KWin has no on-screen keyboard set up (`available` false), the
+// watcher changes nothing on 6.6.
 
 #pragma once
 
@@ -29,6 +45,8 @@
 
 #include <functional>
 #include <optional>
+
+class QTimer;
 
 class AutoShow : public QObject
 {
@@ -64,6 +82,17 @@ public:
         m_showAlwaysProbe = std::move(probe);
     }
 
+    /// KWin 6.7+: the user has moved `mode` away from what the watcher set,
+    /// and auto-show stays off until they pick 2 themselves.
+    bool userDeclined() const
+    {
+        return m_declined;
+    }
+    /// How long a value must stay unchanged, with the keyboard hidden, before
+    /// a 2 counts as the user's choice (default 12 s: "Show keyboard" items
+    /// put the old value back within 10 s).
+    void setSettleTime(int ms);
+
     /// Puts back the user's value now (blocking, for the end of the session).
     /// True when nothing is left to put back.
     bool restore();
@@ -98,6 +127,9 @@ private:
         QVariant applied;
     };
     void apply();
+    void declined(const QString &why);
+    void settled();
+    void followHandShown(bool wasVisible);
     void write(const QString &property, const QVariant &value);
     QString property() const;
     std::optional<QVariant> target() const;
@@ -113,6 +145,13 @@ private:
     std::optional<bool> m_present;
     std::optional<Saved> m_saved;
     bool m_kwinRead = false;
+    bool m_available = true;
+    bool m_visible = false;
+    bool m_declined = false;
+    bool m_handOn = false; ///< 6.6: `enabled` turned on by hand while a keyboard is connected.
+    bool m_handSawVisible = false;
+    bool m_keptOff = false; ///< 6.6: the watcher keeps `enabled` off (a keyboard, the variable).
+    QTimer *m_settle = nullptr;
     int m_generation = 0;
     std::function<bool(const QDBusConnection &)> m_showAlwaysProbe;
 };

@@ -10,6 +10,7 @@
 #include "accessibilityfocus.h"
 #include "autoshow.h"
 
+#include <QCoreApplication>
 #include <QDBusAbstractAdaptor>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -80,6 +81,11 @@ public:
         m_mode = m;
         Q_EMIT modeChanged();
     }
+    Q_INVOKABLE void setVisibleTo(bool on)
+    {
+        m_visible = on;
+        Q_EMIT visibleChanged();
+    }
 
 public Q_SLOTS:
     Q_SCRIPTABLE void forceActivate()
@@ -102,15 +108,31 @@ class FakeKWinEnabled : public QObject
     Q_PROPERTY(bool available READ available)
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled)
     Q_PROPERTY(bool active READ active)
-    Q_PROPERTY(bool visible READ active)
+    Q_PROPERTY(bool visible READ visible)
     Q_PROPERTY(bool activeClientSupportsTextInput READ textInput)
 
 public:
     std::atomic<bool> m_enabled{true};
+    std::atomic<bool> m_available{true};
+    std::atomic<bool> m_visible{false};
     std::atomic<int> writes{0};
     bool available() const
     {
-        return true;
+        return m_available;
+    }
+    bool visible() const
+    {
+        return m_visible;
+    }
+    Q_INVOKABLE void setVisibleTo(bool on)
+    {
+        m_visible = on;
+        Q_EMIT visibleChanged();
+    }
+    Q_INVOKABLE void setAvailableTo(bool on)
+    {
+        m_available = on;
+        Q_EMIT availableChanged();
     }
     bool enabled() const
     {
@@ -138,6 +160,8 @@ public:
 
 Q_SIGNALS:
     void enabledChanged();
+    void visibleChanged();
+    void availableChanged();
 };
 
 // The user's systemd manager: plasma-kwin_wayland.service, with a drop-in's
@@ -225,6 +249,7 @@ class KeyboardWatcherTest : public QObject
 {
     Q_OBJECT
     QThread kwinThread;
+    QObject threadAnchor;
     QDBusConnection kwin{u"unused"_s};
     QTemporaryDir dir;
 
@@ -275,12 +300,16 @@ private Q_SLOTS:
         qputenv("XDG_CONFIG_HOME", dir.filePath(u"config"_s).toLocal8Bit());
         qDBusRegisterMetaType<QList<uint>>();
         kwinThread.start();
+        threadAnchor.moveToThread(&kwinThread);
         kwin = QDBusConnection::connectToBus(QDBusConnection::SessionBus, u"kwin-standin"_s);
         QVERIFY(kwin.isConnected());
     }
 
     void cleanupTestCase()
     {
+        inThread(&threadAnchor, [this] {
+            threadAnchor.moveToThread(QCoreApplication::instance()->thread());
+        });
         kwinThread.quit();
         kwinThread.wait();
     }
@@ -288,6 +317,22 @@ private Q_SLOTS:
     void cleanup()
     {
         QFile::remove(stateFile());
+        // A failed test leaves its stand-in registered: take it away.
+        QObject *left = nullptr;
+        inThread(&threadAnchor, [&] {
+            left = kwin.objectRegisteredAt(u"/VirtualKeyboard"_s);
+            kwin.unregisterService(u"org.kde.KWin"_s);
+            kwin.unregisterObject(u"/VirtualKeyboard"_s);
+        });
+        if (left) {
+            left->deleteLater();
+        }
+    }
+
+    bool stateDeclined() const
+    {
+        QFile f(stateFile());
+        return f.open(QIODevice::ReadOnly) && QJsonDocument::fromJson(f.readAll()).object().value(u"declinedMode"_s).toBool();
     }
 
     void withoutKWin()
@@ -347,25 +392,25 @@ private Q_SLOTS:
                 k->userSetsMode(0);
             });
             QTest::qWait(100);
+            QTRY_VERIFY(a.userDeclined()); // remembered at once
+            QVERIFY(stateDeclined());
             a.setKeyboardPresent(true);
             QTest::qWait(150);
             QCOMPARE(k->m_mode.load(), 0);
-            QVERIFY(!QFile::exists(stateFile()));
             QVERIFY(a.restore());
             QCOMPARE(k->m_mode.load(), 0);
-            // Unplugged again: the user's 0 is what goes back later.
+            // Unplugged again: the user's 0 stays.
             a.setKeyboardPresent(false);
-            QTRY_COMPARE(k->m_mode.load(), 2);
-            QVERIFY(a.restore());
+            QTest::qWait(150);
             QCOMPARE(k->m_mode.load(), 0);
+            QVERIFY(stateDeclined());
         }
         stopKWin(k);
     }
 
-    // Today's behaviour, not a promise: a mode picked in the Timepiece's pie
-    // lasts for the session only. At the next login with no keyboard the
-    // watcher sets 2 again, and the user's pick is what it puts back.
-    void userChoiceAtTheNextLogin()
+    // A mode picked in the Timepiece's pie lasts: at the next login the
+    // watcher leaves it, until the user picks 2 (any input) themselves.
+    void userChoiceLastsAcrossLogins()
     {
         auto *k = startKWin<FakeKWinMode>();
         {
@@ -374,17 +419,78 @@ private Q_SLOTS:
             a.setKeyboardPresent(false);
             QTRY_COMPARE(k->m_mode.load(), 2);
             inThread(k, [k] {
-                k->userSetsMode(0);
+                k->userSetsMode(1);
             });
-            QTest::qWait(100);
+            QTRY_VERIFY(a.userDeclined());
             QVERIFY(a.restore()); // the session ends
-            QCOMPARE(k->m_mode.load(), 0);
-            QVERIFY(!QFile::exists(stateFile()));
+            QCOMPARE(k->m_mode.load(), 1);
         }
+        // --restore keeps the remembered choice.
+        QVERIFY(AutoShow::restoreOffline(QDBusConnection::sessionBus(), stateFile()));
+        QVERIFY(stateDeclined());
         {
             AutoShow a(QDBusConnection::sessionBus(), stateFile()); // the next login
+            a.setSettleTime(300);
+            QTRY_COMPARE(a.backend(), AutoShow::Backend::Mode);
+            QVERIFY(a.userDeclined());
+            a.setKeyboardPresent(false);
+            a.setKeyboardPresent(true);
+            a.setKeyboardPresent(false);
+            QTest::qWait(200);
+            QCOMPARE(k->m_mode.load(), 1);
+            QCOMPARE(k->writes.load(), 1); // only the first session's 2
+            // The user picks 2 themselves: once it has settled, auto-show is back.
+            inThread(k, [k] {
+                k->userSetsMode(2);
+            });
+            QTRY_VERIFY(!a.userDeclined());
+            QTRY_VERIFY(!QFile::exists(stateFile()));
+        }
+        stopKWin(k);
+    }
+
+    // A "Show keyboard" item sets 2 for a moment and puts the old value back:
+    // that neither ends the remembered choice nor counts as a new one.
+    void twoAndBackKeepsTheChoice()
+    {
+        auto *k = startKWin<FakeKWinMode>();
+        {
+            AutoShow a(QDBusConnection::sessionBus(), stateFile());
+            a.setSettleTime(400);
+            QTRY_COMPARE(a.backend(), AutoShow::Backend::Mode);
             a.setKeyboardPresent(false);
             QTRY_COMPARE(k->m_mode.load(), 2);
+            inThread(k, [k] {
+                k->userSetsMode(0);
+            });
+            QTRY_VERIFY(a.userDeclined());
+            // Shown and hidden by hand, put back within the settle time.
+            inThread(k, [k] {
+                k->userSetsMode(2);
+                k->setVisibleTo(true);
+            });
+            QTest::qWait(150);
+            inThread(k, [k] {
+                k->setVisibleTo(false);
+                k->userSetsMode(0);
+            });
+            QTest::qWait(800);
+            QVERIFY(a.userDeclined());
+            QCOMPARE(k->m_mode.load(), 0);
+            // Up for longer than the settle time, then put back: still the user's 0.
+            inThread(k, [k] {
+                k->userSetsMode(2);
+                k->setVisibleTo(true);
+            });
+            QTest::qWait(800);
+            QVERIFY(a.userDeclined());
+            inThread(k, [k] {
+                k->setVisibleTo(false);
+                k->userSetsMode(0);
+            });
+            QTest::qWait(800);
+            QVERIFY(a.userDeclined());
+            QVERIFY(stateDeclined());
             QVERIFY(a.restore());
             QCOMPARE(k->m_mode.load(), 0);
         }
@@ -420,13 +526,16 @@ private Q_SLOTS:
             QTRY_COMPARE(k->m_mode.load(), 1);
             QTRY_VERIFY(!QFile::exists(stateFile()));
         }
-        // A state file that no longer matches KWin (changed since) is dropped.
+        // KWin no longer has what the previous run set: the user moved it
+        // away from 2, so that is remembered and nothing is put back.
         writeState(u"mode"_s, 1, 2);
         k->m_mode = 0;
         {
             AutoShow a(QDBusConnection::sessionBus(), stateFile());
             a.setKeyboardPresent(true);
-            QTRY_VERIFY(!QFile::exists(stateFile()));
+            QTRY_VERIFY(a.userDeclined());
+            QVERIFY(stateDeclined());
+            a.setKeyboardPresent(false);
             QTest::qWait(100);
             QCOMPARE(k->m_mode.load(), 0);
         }
@@ -553,6 +662,121 @@ private Q_SLOTS:
             kwin.unregisterObject(path);
         });
         systemd->deleteLater();
+    }
+
+    // KWin 6.6 with the variable and a keyboard: a keyboard shown by hand
+    // (the lock screen's button: `enabled` on, then forceActivate) goes off
+    // again once shown and hidden. The user's own value still comes back at
+    // the end.
+    void handShownKeyboardTurnsOffAgain()
+    {
+        auto *k = startKWin<FakeKWinEnabled>();
+        {
+            AutoShow a(QDBusConnection::sessionBus(), stateFile());
+            a.setShowAlwaysProbe([](const QDBusConnection &) {
+                return true;
+            });
+            QTRY_COMPARE(a.backend(), AutoShow::Backend::Enabled);
+            a.setKeyboardPresent(true);
+            QTRY_COMPARE(k->m_enabled.load(), false);
+            const int writes = k->writes;
+            inThread(k, [k] {
+                k->userSetsEnabled(true);
+            });
+            QTest::qWait(200);
+            QCOMPARE(k->m_enabled.load(), true); // not before it has shown
+            inThread(k, [k] {
+                k->setVisibleTo(true);
+            });
+            QTest::qWait(150);
+            QCOMPARE(k->m_enabled.load(), true);
+            inThread(k, [k] {
+                k->setVisibleTo(false);
+            });
+            QTRY_COMPARE(k->m_enabled.load(), false);
+            QCOMPARE(k->writes.load(), writes + 1);
+            // A second time, hidden by a "Show keyboard" item that also turns
+            // it off itself: the same value, no fight.
+            inThread(k, [k] {
+                k->userSetsEnabled(true);
+                k->setVisibleTo(true);
+            });
+            QTest::qWait(150);
+            inThread(k, [k] {
+                k->setVisibleTo(false);
+                k->userSetsEnabled(false);
+            });
+            QTest::qWait(300);
+            QCOMPARE(k->m_enabled.load(), false);
+            // Shown by hand, then the keyboard is unplugged: auto-show on.
+            inThread(k, [k] {
+                k->userSetsEnabled(true);
+            });
+            QTest::qWait(150);
+            a.setKeyboardPresent(false);
+            QTest::qWait(150);
+            QCOMPARE(k->m_enabled.load(), true);
+            a.setKeyboardPresent(true);
+            QTRY_COMPARE(k->m_enabled.load(), false);
+            // The session ends: the user's own value (on) goes back.
+            QVERIFY(a.restore());
+            QCOMPARE(k->m_enabled.load(), true);
+            QVERIFY(!QFile::exists(stateFile()));
+        }
+        stopKWin(k);
+    }
+
+    // The same over a user's own "off", the session ending while it is up.
+    void handShownOverTheUsersOff()
+    {
+        auto *k = startKWin<FakeKWinEnabled>();
+        k->m_enabled = false;
+        {
+            AutoShow a(QDBusConnection::sessionBus(), stateFile());
+            a.setShowAlwaysProbe([](const QDBusConnection &) {
+                return true;
+            });
+            QTRY_COMPARE(a.backend(), AutoShow::Backend::Enabled);
+            a.setKeyboardPresent(true);
+            QTest::qWait(100);
+            QCOMPARE(k->writes.load(), 0);
+            inThread(k, [k] {
+                k->userSetsEnabled(true);
+                k->setVisibleTo(true);
+            });
+            QTest::qWait(200);
+            QVERIFY(a.restore());
+            QCOMPARE(k->m_enabled.load(), false);
+        }
+        stopKWin(k);
+    }
+
+    // KWin 6.6 with no on-screen keyboard set up: nothing changes until one is.
+    void notAvailableChangesNothing()
+    {
+        auto *k = startKWin<FakeKWinEnabled>();
+        k->m_available = false;
+        {
+            AutoShow a(QDBusConnection::sessionBus(), stateFile());
+            a.setShowAlwaysProbe([](const QDBusConnection &) {
+                return true;
+            });
+            QTRY_COMPARE(a.backend(), AutoShow::Backend::Enabled);
+            a.setKeyboardPresent(true);
+            a.setKeyboardPresent(false);
+            a.setKeyboardPresent(true);
+            QTest::qWait(200);
+            QCOMPARE(k->writes.load(), 0);
+            QVERIFY(a.restore());
+            QCOMPARE(k->writes.load(), 0);
+            inThread(k, [k] {
+                k->setAvailableTo(true);
+            });
+            QTRY_COMPARE(k->m_enabled.load(), false);
+            QVERIFY(a.restore());
+            QCOMPARE(k->m_enabled.load(), true);
+        }
+        stopKWin(k);
     }
 
     // A state file from KWin 6.6 met by KWin 6.7: nothing to put back.

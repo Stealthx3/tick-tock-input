@@ -21,6 +21,7 @@
 #include <QJsonObject>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QTimer>
 
 using namespace Qt::StringLiterals;
 
@@ -110,25 +111,64 @@ bool kwinShowsAlways(const QDBusConnection &bus)
     return false;
 }
 
-struct StoredState {
+struct StoredValue {
     QString property;
     QVariant user;
     QVariant applied;
 };
 
-std::optional<StoredState> readState(const QString &path)
+// The state file: what to put back (if anything) and, on KWin 6.7+, whether
+// the user declined auto-show.
+struct StoredState {
+    std::optional<StoredValue> saved;
+    bool declined = false;
+};
+
+StoredState readState(const QString &path)
 {
+    StoredState state;
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        return std::nullopt;
+        return state;
     }
     const QJsonObject o = QJsonDocument::fromJson(file.readAll()).object();
+    state.declined = o.value(u"declinedMode"_s).toBool();
     const QString property = o.value(u"property"_s).toString();
-    if ((property != modeProperty && property != enabledProperty) || !o.contains(u"user"_s) || !o.contains(u"applied"_s)) {
+    if ((property == modeProperty || property == enabledProperty) && o.contains(u"user"_s) && o.contains(u"applied"_s)) {
+        state.saved = StoredValue{property, typed(property, o.value(u"user"_s).toInt()), typed(property, o.value(u"applied"_s).toInt())};
+    } else if (!property.isEmpty() || (!state.declined && !o.isEmpty())) {
         qCWarning(lcKeyboard) << "ignoring an unreadable state file" << path;
-        return std::nullopt;
     }
-    return StoredState{property, typed(property, o.value(u"user"_s).toInt()), typed(property, o.value(u"applied"_s).toInt())};
+    return state;
+}
+
+bool writeState(const QString &path, const StoredState &state)
+{
+    if (!state.saved && !state.declined) {
+        QFile::remove(path);
+        return true;
+    }
+    QJsonObject o;
+    if (state.saved) {
+        o.insert(u"property"_s, state.saved->property);
+        o.insert(u"user"_s, state.saved->user.toInt());
+        o.insert(u"applied"_s, state.saved->applied.toInt());
+    }
+    if (state.declined) {
+        o.insert(u"declinedMode"_s, true);
+    }
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        qCWarning(lcKeyboard) << "cannot write" << path;
+        return false;
+    }
+    file.write(QJsonDocument(o).toJson(QJsonDocument::Compact));
+    if (!file.commit()) {
+        qCWarning(lcKeyboard) << "cannot write" << path;
+        return false;
+    }
+    return true;
 }
 }
 
@@ -138,13 +178,22 @@ AutoShow::AutoShow(const QDBusConnection &bus, const QString &stateFile, QObject
     , m_stateFile(stateFile.isEmpty() ? defaultStateFile() : stateFile)
     , m_showAlwaysProbe(kwinShowsAlways)
 {
+    m_settle = new QTimer(this);
+    m_settle->setSingleShot(true);
+    m_settle->setInterval(12000);
+    connect(m_settle, &QTimer::timeout, this, &AutoShow::settled);
     loadState();
     auto *watcher = new QDBusServiceWatcher(service, m_bus, QDBusServiceWatcher::WatchForOwnerChange, this);
     connect(watcher, &QDBusServiceWatcher::serviceOwnerChanged, this, &AutoShow::onServiceOwnerChanged);
-    for (const QString &signal : {u"modeChanged"_s, u"enabledChanged"_s, u"availableChanged"_s, u"activeClientSupportsTextInputChanged"_s}) {
+    for (const QString &signal : {u"modeChanged"_s, u"enabledChanged"_s, u"availableChanged"_s, u"visibleChanged"_s, u"activeClientSupportsTextInputChanged"_s}) {
         m_bus.connect(service, keyboardPath, keyboardInterface, signal, this, SLOT(read()));
     }
     read();
+}
+
+void AutoShow::setSettleTime(int ms)
+{
+    m_settle->setInterval(ms);
 }
 
 QString AutoShow::defaultStateFile()
@@ -178,6 +227,7 @@ void AutoShow::read()
         const QDBusPendingReply<QVariantMap> reply = *c;
         const QVariantMap p = reply.isValid() ? reply.value() : QVariantMap();
         Backend backend = Backend::None;
+        const QVariant before = m_current;
         if (p.contains(modeProperty)) {
             backend = Backend::Mode;
             m_current = p.value(modeProperty).toInt();
@@ -188,10 +238,34 @@ void AutoShow::read()
             m_current = QVariant();
         }
         m_textInput = p.value(u"activeClientSupportsTextInput"_s).toBool();
+        const bool wasVisible = m_visible;
+        const bool wasAvailable = m_available;
+        m_visible = p.value(u"visible"_s).toBool();
+        m_available = p.value(u"available"_s, true).toBool();
         const bool changed = backend != m_backend;
         m_backend = backend;
         if (changed) {
             Q_EMIT backendChanged();
+        }
+        if (backend != Backend::None && m_kwinRead && !changed) {
+            // KWin changed something while the watcher runs.
+            if (backend == Backend::Mode) {
+                if (m_saved && m_saved->property == modeProperty && !same(m_current, m_saved->applied)) {
+                    // Away from the 2 the watcher set; "Show keyboard" items
+                    // never move it away from 2, so this is the user's.
+                    declined(u"the user set mode to %1"_s.arg(shown(modeProperty, m_current)));
+                }
+                if (m_declined && (!same(before, m_current) || wasVisible != m_visible)) {
+                    m_settle->start(); // judged once it has settled
+                }
+            } else {
+                followHandShown(wasVisible);
+                if (m_available && !wasAvailable) {
+                    qCInfo(lcKeyboard) << "KWin has an on-screen keyboard now";
+                    apply();
+                }
+            }
+            return;
         }
         if (backend != Backend::None && (changed || !m_kwinRead)) {
             m_kwinRead = true;
@@ -203,9 +277,63 @@ void AutoShow::read()
                     shown(enabledProperty, m_current),
                     m_showAlways ? u"on every field (KWIN_IM_SHOW_ALWAYS=1)"_s : u"on touch only"_s);
             }
+            if (backend == Backend::Mode && m_declined && same(m_current, anyInput)) {
+                // Read at the start: settled. The user picked 2 again.
+                m_declined = false;
+                saveState();
+                qCInfo(lcKeyboard) << "the user set mode to 2 (any input) again; auto-show is back";
+            }
             apply();
         }
     });
+}
+
+void AutoShow::declined(const QString &why)
+{
+    m_saved.reset();
+    m_declined = true;
+    m_handOn = false;
+    saveState();
+    qCInfo(lcKeyboard).noquote() << why + u"; the watcher leaves the mode alone until the user sets it to 2 (any input) again"_s;
+}
+
+void AutoShow::settled()
+{
+    if (m_backend == Backend::Mode && m_declined && same(m_current, anyInput) && !m_visible) {
+        m_declined = false;
+        saveState();
+        qCInfo(lcKeyboard) << "the user set mode to 2 (any input) again; auto-show is back";
+    }
+}
+
+void AutoShow::followHandShown(bool wasVisible)
+{
+    // KWin 6.6 started with the variable and a real keyboard: the watcher
+    // keeps `enabled` off, and anything that turns it on shows the keyboard by
+    // hand (the lock screen's button, "Show keyboard"). Once it has shown and
+    // hidden, `enabled` goes off again, or KWin would show it on every field.
+    // If it never shows, it stays on until the next show and hide.
+    if (!m_showAlways || m_present != true || !m_keptOff) {
+        m_handOn = false;
+        return;
+    }
+    if (!m_current.toBool()) {
+        m_handOn = false;
+        return;
+    }
+    if (!m_handOn) {
+        m_handOn = true;
+        m_handSawVisible = m_visible;
+        qCInfo(lcKeyboard) << "the keyboard was turned on by hand; it goes off again once shown and hidden";
+        return;
+    }
+    if (m_visible) {
+        m_handSawVisible = true;
+    } else if (wasVisible || m_handSawVisible) {
+        m_handOn = false;
+        qCInfo(lcKeyboard) << "the keyboard shown by hand was hidden; turning enabled off again";
+        write(enabledProperty, false);
+    }
 }
 
 QString AutoShow::property() const
@@ -252,18 +380,44 @@ void AutoShow::apply()
     if (m_backend == Backend::None || !m_kwinRead || !m_present) {
         return;
     }
+    if (m_backend == Backend::Enabled && !m_available) {
+        qCDebug(lcKeyboard) << "KWin has no on-screen keyboard set up; nothing changes";
+        m_keptOff = false;
+        return;
+    }
     const QString prop = property();
+    if (m_handOn) {
+        // A keyboard shown by hand is not the user's setting: with the
+        // keyboard still connected it goes off after its show and hide
+        // (followHandShown); once the keyboard is gone, judge from the value
+        // the watcher would have kept (off).
+        if (m_present == true) {
+            return;
+        }
+        m_handOn = false;
+        m_current = m_saved ? m_saved->applied : QVariant(false);
+    }
     if (m_saved && m_saved->property != prop) {
         qCInfo(lcKeyboard).noquote() << u"KWin has %1 now, not %2 as when the value was saved; nothing to put back"_s.arg(prop, m_saved->property);
         m_saved.reset();
         saveState();
     }
     if (m_saved && !same(m_current, m_saved->applied)) {
-        qCInfo(lcKeyboard).noquote() << u"the user set %1 to %2; it stays, and nothing is put back"_s.arg(prop, shown(prop, m_current));
-        m_saved.reset();
-        saveState();
+        if (m_backend == Backend::Mode) {
+            declined(u"the user set mode to %1"_s.arg(shown(prop, m_current)));
+        } else {
+            qCInfo(lcKeyboard).noquote() << u"the user set %1 to %2; it stays, and nothing is put back"_s.arg(prop, shown(prop, m_current));
+            m_saved.reset();
+            saveState();
+        }
+    }
+    if (m_backend == Backend::Mode && m_declined) {
+        qCDebug(lcKeyboard) << "the user declined auto-show; the mode stays as they set it";
+        return;
     }
     const std::optional<QVariant> t = target();
+    // 6.6: from here on the watcher keeps `enabled` off (followHandShown).
+    m_keptOff = m_backend == Backend::Enabled && t && !t->toBool();
     if (m_saved) {
         if (!t || same(*t, m_saved->user)) {
             const QVariant user = m_saved->user;
@@ -305,7 +459,7 @@ void AutoShow::write(const QString &prop, const QVariant &value)
 
 void AutoShow::editableTextFocused()
 {
-    if (m_present != false || m_backend == Backend::None) {
+    if (m_present != false || m_backend == Backend::None || (m_backend == Backend::Mode && m_declined)) {
         return;
     }
     // Asked afresh: the window that took focus may have changed a moment ago.
@@ -330,9 +484,20 @@ void AutoShow::editableTextFocused()
 
 bool AutoShow::restore()
 {
+    if (m_handOn && !m_saved) {
+        // Shown by hand over the user's own "off": put that back.
+        m_handOn = false;
+        QDBusMessage set = QDBusMessage::createMethodCall(service, keyboardPath, properties, u"Set"_s);
+        set << keyboardInterface << enabledProperty << QVariant::fromValue(QDBusVariant(false));
+        m_bus.call(set, QDBus::Block, 2000);
+        m_current = false;
+        return true;
+    }
     if (!m_saved) {
         return true;
     }
+    const bool handOn = m_handOn;
+    m_handOn = false;
     const Saved saved = *m_saved;
     QDBusMessage get = QDBusMessage::createMethodCall(service, keyboardPath, properties, u"Get"_s);
     get << keyboardInterface << saved.property;
@@ -350,9 +515,13 @@ bool AutoShow::restore()
     }
     const QVariant current = now.arguments().constFirst().value<QDBusVariant>().variant();
     m_saved.reset();
-    if (!same(current, saved.applied)) {
-        qCInfo(lcKeyboard).noquote() << u"the user set %1 to %2; it stays"_s.arg(saved.property, shown(saved.property, current));
-        saveState();
+    if (!same(current, saved.applied) && !handOn) {
+        if (saved.property == modeProperty) {
+            declined(u"the user set mode to %1"_s.arg(shown(saved.property, current)));
+        } else {
+            qCInfo(lcKeyboard).noquote() << u"the user set %1 to %2; it stays"_s.arg(saved.property, shown(saved.property, current));
+            saveState();
+        }
         return true;
     }
     QDBusMessage set = QDBusMessage::createMethodCall(service, keyboardPath, properties, u"Set"_s);
@@ -372,9 +541,9 @@ bool AutoShow::restore()
 bool AutoShow::restoreOffline(const QDBusConnection &bus, const QString &stateFile)
 {
     const QString path = stateFile.isEmpty() ? defaultStateFile() : stateFile;
-    const std::optional<StoredState> state = readState(path);
-    if (!state) {
-        return true;
+    StoredState state = readState(path);
+    if (!state.saved) {
+        return true; // nothing to put back; a remembered choice stays
     }
     if (bus.isConnected() && bus.interface()->isServiceRegistered(service)) {
         AutoShow a(bus, path);
@@ -383,14 +552,15 @@ bool AutoShow::restoreOffline(const QDBusConnection &bus, const QString &stateFi
     // No KWin: kwinrc itself, as KWin would write it.
     KConfig kwinrc(u"kwinrc"_s, KConfig::SimpleConfig);
     KConfigGroup wayland = kwinrc.group(u"Wayland"_s);
-    const bool mode = state->property == modeProperty;
+    const StoredValue saved = *state.saved;
+    const bool mode = saved.property == modeProperty;
     const char *key = mode ? "VirtualKeyboardMode" : "VirtualKeyboardEnabled";
     const QVariant current = mode ? QVariant(wayland.readEntry(key, 1)) : QVariant(wayland.readEntry(key, true));
-    if (same(current, state->applied)) {
+    if (same(current, saved.applied)) {
         if (mode) {
-            wayland.writeEntry(key, state->user.toInt());
+            wayland.writeEntry(key, saved.user.toInt());
         } else {
-            wayland.writeEntry(key, state->user.toBool());
+            wayland.writeEntry(key, saved.user.toBool());
         }
 #if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
         const bool synced = kwinrc.syncNow();
@@ -401,17 +571,25 @@ bool AutoShow::restoreOffline(const QDBusConnection &bus, const QString &stateFi
             qCWarning(lcKeyboard) << "cannot write kwinrc";
             return false;
         }
-        qCInfo(lcKeyboard).noquote() << u"put %1 back to %2 in kwinrc"_s.arg(QLatin1StringView(key), shown(state->property, state->user));
+        qCInfo(lcKeyboard).noquote() << u"put %1 back to %2 in kwinrc"_s.arg(QLatin1StringView(key), shown(saved.property, saved.user));
     } else {
         qCInfo(lcKeyboard).noquote() << u"%1 was changed since; it stays"_s.arg(QLatin1StringView(key));
+        if (mode) {
+            state.declined = true; // the user moved it away from 2
+        }
     }
-    QFile::remove(path);
-    return true;
+    state.saved.reset();
+    return writeState(path, state);
 }
 
 void AutoShow::loadState()
 {
-    if (const std::optional<StoredState> s = readState(m_stateFile)) {
+    const StoredState state = readState(m_stateFile);
+    m_declined = state.declined;
+    if (m_declined) {
+        qCInfo(lcKeyboard) << "the user declined auto-show earlier (KWin 6.7+); the mode stays as they set it";
+    }
+    if (const std::optional<StoredValue> &s = state.saved) {
         m_saved = Saved{s->property, s->user, s->applied};
         qCInfo(lcKeyboard).noquote() << u"a previous run set %1 to %2; the user's value was %3"_s.arg(s->property, shown(s->property, s->applied), shown(s->property, s->user));
     }
@@ -419,19 +597,10 @@ void AutoShow::loadState()
 
 void AutoShow::saveState()
 {
-    if (!m_saved) {
-        QFile::remove(m_stateFile);
-        return;
+    StoredState state;
+    state.declined = m_declined;
+    if (m_saved) {
+        state.saved = StoredValue{m_saved->property, m_saved->user, m_saved->applied};
     }
-    QDir().mkpath(QFileInfo(m_stateFile).absolutePath());
-    QSaveFile file(m_stateFile);
-    if (!file.open(QIODevice::WriteOnly)) {
-        qCWarning(lcKeyboard) << "cannot write" << m_stateFile;
-        return;
-    }
-    const QJsonObject o{{u"property"_s, m_saved->property}, {u"user"_s, m_saved->user.toInt()}, {u"applied"_s, m_saved->applied.toInt()}};
-    file.write(QJsonDocument(o).toJson(QJsonDocument::Compact));
-    if (!file.commit()) {
-        qCWarning(lcKeyboard) << "cannot write" << m_stateFile;
-    }
+    writeState(m_stateFile, state);
 }

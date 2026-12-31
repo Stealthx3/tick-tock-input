@@ -16,7 +16,9 @@
 - **`forceActivate()`:** on KWin 6.6 and 6.7 the panel shows only once KWin's own "should show" check has let it (`allow()`). It works here because the variable or `mode` 2 is in place whenever no keyboard is connected. KWin 6.8 lets `forceActivate()` show it alone.
 - **The Steam Deck's built-in keyboard port** ("AT Translated Set 2 keyboard", i8042) reports a laptop's full key map. The first version of this branch relied on a wrong note that it had only a few keys, and would have counted it, so auto-show would never have started on the Deck. Now the machine decides: on a machine whose DMI names are in a small table of handhelds (Valve Jupiter and Galileo, as in the Linux kernel's DMI quirks), that port does not count. On every other machine it counts as a laptop's keyboard.
 - **A mouse that also reports a keyboard on its node** no longer counts (the maintainer's decision, 2026-12-31). Wireless mice with extra buttons do this. The cost: a keyboard whose built-in touchpad reports as a mouse on the keyboard's own node is not counted either, so the on-screen keyboard shows on every field there. A touchpad on the keyboard's node (`ID_INPUT_TOUCHPAD`) does not leave the keyboard out.
-- **A mode picked in the Timepiece's pie lasts for the session only.** At the next login with no keyboard, the watcher sets "any input" again (`userChoiceAtTheNextLogin` pins this). No lasting setting was built.
+- **A mode picked in the Timepiece's pie now lasts (KWin 6.7+).** Moving `mode` away from the 2 the watcher set is remembered in the state file. The watcher then leaves `mode` alone at later logins and at each plug or unplug, until the user picks 2 themselves. A 2 counts only once settled (keyboard hidden, value unchanged for 12 s) or as read at login, so a "Show keyboard" item's 2-and-back changes nothing. `--restore` keeps the choice. Not on 6.6: there turning `enabled` on is also how the lock screen's button shows the keyboard, so a choice and a hand show cannot be told apart.
+- **KWin 6.6, a keyboard shown by hand** (the lock screen's button, "Show keyboard") used to leave `enabled` on, and with the variable that showed the keyboard on every field for the rest of the session. Now, while the watcher keeps `enabled` off for a real keyboard, it turns it off again once the keyboard has shown and hidden. If the keyboard never shows, `enabled` stays on until it next shows and hides. No time limit, so the lock screen is never cut short while Plasma Keyboard starts.
+- **KWin 6.6 with no on-screen keyboard set up** (`available` false, which does not follow `enabled`): the watcher now writes nothing, so there is no Plasma notice at login and logout. It applies once `available` turns true.
 
 ## Tests
 
@@ -36,6 +38,9 @@
     - `forceActivate()` called on an XWayland window showed the keyboard. In that container, though, neither X11 test app sent AT-SPI focus events, so there the whole fallback chain is checked only by the unit test.
   - `greeter-compositor` on both releases: with no keyboard, 6.6.7's `willShowOnActive()` and 6.8.4's `mode` 2 say the keyboard shows on any input. With a keyboard, neither does. Plasma Keyboard was KWin's input method in both.
 
+- **Live, third round (nested KWin 6.6.7 and 6.8.4, no keyboard, Plasma Keyboard up):**
+  - Clicks: on a desktop stand-in (a background layer-shell surface that takes focus) the keyboard hides and stays hidden. On a panel of the same window that takes focus, it hides. On empty background where the field keeps focus, it stays up (the app's and KWin's behaviour). Back in the field, it shows again, also in a field that kept focus after the keyboard was hidden through KWin.
+  - On 6.6.7 with a keyboard: shown by hand (`enabled` on, `forceActivate()`) it came up. Moving focus to a button hid it, the watcher turned `enabled` off, and the field then stayed without a keyboard. The user's value came back at the end.
 - **On the Steam Deck OLED itself** (Fedora 45, `keyboard-present` built for Fedora 45 and run from `~/tt-work`, read-only), with a USB keyboard plugged in, `--list` named the machine as a handheld and answered "present". Only the USB keyboard's node counted. The built-in keyboard port was left out for the machine, the controller's keyboard node for Valve, and a mouse that reports keys for being a mouse.
 
 ## Open points
@@ -44,7 +49,8 @@
 - Typing through the shown keyboard was not checked in these sessions, only that it shows.
 - Each change of `mode` on KWin 6.7+ makes KWin ask plasmashell for an on-screen notice ("virtual keyboard mode changed"). So one may show when the session starts with no keyboard, and on each plug or unplug. Not checked, since these sessions ran no plasmashell.
 - On KWin 6.6 with a keyboard connected, the watcher turns `enabled` off (KWin started with the variable would otherwise show the keyboard on every field). The Timepiece's "Show keyboard" then needs to turn `enabled` on first. On 6.7+ nothing changes for it.
-- No lasting way to turn auto-show off (see above).
+- Clicking empty window background while the field keeps focus leaves the keyboard up. The watcher cannot hear clicks; hiding there would need a KWin input filter (a compiled plugin or a KWin change).
+- On KWin 6.6 a user's "off" lasts for the session only (see above).
 
 ## Interface needs (tick-tock-shell)
 
