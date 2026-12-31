@@ -33,6 +33,7 @@ const QString keyboardInterface = u"org.kde.kwin.VirtualKeyboard"_s;
 const QString properties = u"org.freedesktop.DBus.Properties"_s;
 const QString modeProperty = u"mode"_s;
 const QString enabledProperty = u"enabled"_s;
+constexpr int never = 0; // KWin's VirtualKeyboardVisibility::Never
 constexpr int anyInput = 2; // KWin's VirtualKeyboardVisibility::AnyInput
 
 bool same(const QVariant &a, const QVariant &b)
@@ -356,7 +357,12 @@ std::optional<QVariant> AutoShow::target() const
         return std::nullopt;
     }
     if (m_backend == Backend::Mode) {
-        return *m_present ? std::nullopt : std::optional<QVariant>(anyInput);
+        // 0 ("never") is no release's default: whoever set it, before or while a
+        // keyboard was connected, meant it.
+        if (*m_present || (!m_saved && same(m_current, never))) {
+            return std::nullopt;
+        }
+        return QVariant(anyInput);
     }
     if (!*m_present) {
         return QVariant(true);
@@ -459,7 +465,7 @@ void AutoShow::write(const QString &prop, const QVariant &value)
 
 void AutoShow::editableTextFocused()
 {
-    if (m_present != false || m_backend == Backend::None || (m_backend == Backend::Mode && m_declined)) {
+    if (m_present != false || m_backend == Backend::None || (m_backend == Backend::Mode && (m_declined || same(m_current, never)))) {
         return;
     }
     // Asked afresh: the window that took focus may have changed a moment ago.

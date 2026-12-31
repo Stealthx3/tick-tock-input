@@ -57,6 +57,7 @@ What the user chose is respected:
 
 - If the user changes the value while the watcher manages it (the Timepiece's keyboard pie, Plasma's applet), the user's value stays, and the watcher does not put anything back.
 - **On KWin 6.7 and later the choice lasts.** When the user moves `mode` away from the 2 the watcher set ("Never by itself" or "With touch"), the watcher remembers that in its state file and leaves `mode` alone at later logins and at each plug or unplug, and the accessibility fallback stays quiet too. This lasts until the user sets "Always" (2) themselves.
+  - "Never by itself" (0) that was already set, for example while a keyboard was connected, is left alone too: no KWin release has it as its default, so someone chose it. "With touch" (1) is the default, so there the watcher cannot know, and sets 2 when no keyboard is connected.
   - "Show keyboard" items set 2 for a moment and put the old value back once the keyboard hides (or after 10 s). So a 2 counts as the user's choice only once it has settled: the keyboard hidden and the value unchanged for 12 s, or as read when the watcher starts at login. Moving away from 2 counts at once, since those items never do that.
   - **Not on KWin 6.6.** There, the way back would be turning `enabled` on, which is also what the lock screen's button does to show the keyboard by hand, and it leaves it on. The two cannot be told apart, so on 6.6 a user's "off" lasts for the session only.
 - The watcher puts the user's value back when it ends, when the session ends.

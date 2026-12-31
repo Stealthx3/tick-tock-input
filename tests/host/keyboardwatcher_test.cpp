@@ -449,6 +449,32 @@ private Q_SLOTS:
         stopKWin(k);
     }
 
+    // "Never" set while a keyboard was connected, when the watcher had nothing
+    // of its own in place: unplugging does not override it.
+    void neverStaysNever()
+    {
+        auto *k = startKWin<FakeKWinMode>();
+        AutoShow a(QDBusConnection::sessionBus(), stateFile());
+        QTRY_COMPARE(a.backend(), AutoShow::Backend::Mode);
+        a.setKeyboardPresent(true);
+        inThread(k, [k] {
+            k->userSetsMode(0);
+        });
+        QTest::qWait(200);
+        a.setKeyboardPresent(false);
+        QTest::qWait(200);
+        QCOMPARE(k->m_mode.load(), 0);
+        QCOMPARE(k->writes.load(), 0);
+        // Picking "With touch" afterwards gives the watcher the mode again.
+        a.setKeyboardPresent(true);
+        inThread(k, [k] {
+            k->userSetsMode(1);
+        });
+        QTest::qWait(200);
+        a.setKeyboardPresent(false);
+        QTRY_COMPARE(k->m_mode.load(), 2);
+    }
+
     // A "Show keyboard" item sets 2 for a moment and puts the old value back:
     // that neither ends the remembered choice nor counts as a new one.
     void twoAndBackKeepsTheChoice()
