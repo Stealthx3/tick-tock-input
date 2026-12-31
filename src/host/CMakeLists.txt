@@ -5,3 +5,4 @@
 add_subdirectory(firsttest)
 add_subdirectory(overlaygesture)
 add_subdirectory(menubaralt)
+add_subdirectory(keyboard)

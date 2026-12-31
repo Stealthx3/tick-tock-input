@@ -15,6 +15,28 @@ ecm_add_test(router_test.cpp
 target_compile_definitions(tick-tock-input.core.router PRIVATE MATRIX_FILE="${PROJECT_SOURCE_DIR}/data/desktop-release1.json"
     CONTROLLER_DRAFT_FILE="${PROJECT_SOURCE_DIR}/data/controller-release2-draft.json")
 
+# The rule "a real keyboard is connected" against recorded udev property sets.
+ecm_add_test(keyboardrule_test.cpp
+    TEST_NAME tick-tock-input.core.keyboard-rule
+    LINK_LIBRARIES TickTock::InputCore Qt6::Test)
+
+# The keyboard watcher (src/host/keyboard) against stand-ins for KWin and
+# AT-SPI on a private session bus; the greeter's compositor wrapper.
+if(TICKTOCK_BUILD_HOST)
+    find_program(DBUS_RUN_SESSION_EXECUTABLE dbus-run-session)
+    if(DBUS_RUN_SESSION_EXECUTABLE)
+        add_executable(input_keyboardwatcher_test host/keyboardwatcher_test.cpp)
+        target_link_libraries(input_keyboardwatcher_test PRIVATE tick_tock_keyboard_watcher Qt6::Test)
+        add_test(NAME tick-tock-input.host.keyboard-watcher
+            COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:input_keyboardwatcher_test>)
+    else()
+        message(STATUS "tick-tock-input: dbus-run-session not found; the keyboard watcher test is skipped")
+    endif()
+    add_test(NAME tick-tock-input.host.greeter-compositor
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/host/test-greeter-compositor.sh"
+            "${PROJECT_BINARY_DIR}/src/host/keyboard/greeter-compositor" $<TARGET_FILE:keyboard-present>)
+endif()
+
 # The renderer applies intents to a controller by name (matrix format 3):
 # PieInputArea from the built QML module, with mock controllers.
 if(TICKTOCK_BUILD_RENDERER)
