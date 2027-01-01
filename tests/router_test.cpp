@@ -1034,28 +1034,66 @@ private Q_SLOTS:
             "devices":[{"device":"desktop","rows":[]}]})").matrix);
     }
 
-    // Which device's rows a program reads: the desktop's, also on a handheld,
-    // until it is turned on.
-    void handheldIsOffByDefault()
+    // A pie its host opened in another input's mode than the active one's: the
+    // first pointing input in it says its mode again, once.
+    void aNewPieHearsTheModeAgain()
+    {
+        Matrix m = desktop();
+        QVERIFY(m.useDevice("pc-handheld"));
+        InputRouter router(m, "mouse");
+        QCOMPARE(kinds(router.handle(ev("touch-screen", "press"), true)), QStringLiteral("SetMode,Press"));
+        router.handle(ev("touch-screen", "release"), true);
+        // Opened by the mouse, touched next: the finger was the active input all along.
+        router.pieOpened();
+        const auto finger = router.handle(ev("touch-screen", "press"), true);
+        QCOMPARE(kinds(finger), QStringLiteral("SetMode,Press"));
+        QCOMPARE(int(finger.at(0).mode), int(PieMode::ChildRing));
+        QCOMPARE(kinds(router.handle(ev("touch-screen", "move", "", 5, 5), true)), QStringLiteral("Aim"));
+        router.handle(ev("touch-screen", "release"), true);
+        // Opened by a finger on the host's own widget, the mouse moved next.
+        QCOMPARE(kinds(router.handle(ev("mouse", "move", "", 9, 9), true)), QStringLiteral("SetMode,Aim"));
+        router.pieOpened();
+        const auto mouse = router.handle(ev("mouse", "move", "", 10, 10), true);
+        QCOMPARE(kinds(mouse), QStringLiteral("SetMode,Aim"));
+        QCOMPARE(int(mouse.at(0).mode), int(PieMode::NodeChain));
+        // A key says it only when it takes over, as on a desktop.
+        QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true)), QStringLiteral("SetMode,Step"));
+        router.pieOpened();
+        QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true)), QStringLiteral("Step"));
+
+        // On a desktop they are all alike, and nothing is said twice.
+        InputRouter plain(desktop(), "mouse");
+        for (const char *input : {"mouse", "touchpad", "pen", "touch-screen"}) {
+            plain.handle(ev(input, "move", "", 1, 1), true);
+            plain.pieOpened();
+            QCOMPARE(kinds(plain.handle(ev(input, "move", "", 2, 2), true)), QStringLiteral("Aim"));
+        }
+    }
+
+    // Which device's rows a program reads: the handheld's on one, the
+    // desktop's elsewhere, unless TICKTOCK_INPUT_DEVICE says which.
+    void handheldByDefaultOnAHandheld()
     {
         qputenv("TICKTOCK_INPUT_MATRIX", MATRIX_FILE);
         const auto touch = [] {
             return int(readInstalledMatrix().matrix->row("touch-screen")->mode);
         };
-        qputenv("TICKTOCK_HANDHELD", "1");
-        QVERIFY(isHandheld());
-        QCOMPARE(rowsDevice(), std::string("desktop"));
-        QCOMPARE(touch(), int(PieMode::NodeChain));
-        qputenv("TICKTOCK_INPUT_DEVICE", "auto");
-        QCOMPARE(rowsDevice(), std::string("pc-handheld"));
-        QCOMPARE(touch(), int(PieMode::ChildRing));
-        qputenv("TICKTOCK_HANDHELD", "0");
-        QCOMPARE(rowsDevice(), std::string("desktop"));
-        QCOMPARE(touch(), int(PieMode::NodeChain));
+        for (const char *device : {"", "auto"}) { // empty is unset
+            qputenv("TICKTOCK_INPUT_DEVICE", device);
+            qputenv("TICKTOCK_HANDHELD", "1");
+            QCOMPARE(rowsDevice(), std::string("pc-handheld"));
+            QCOMPARE(touch(), int(PieMode::ChildRing));
+            qputenv("TICKTOCK_HANDHELD", "0");
+            QCOMPARE(rowsDevice(), std::string("desktop"));
+            QCOMPARE(touch(), int(PieMode::NodeChain));
+        }
         qputenv("TICKTOCK_INPUT_DEVICE", "pc-handheld");
         QCOMPARE(touch(), int(PieMode::ChildRing));
-        qputenv("TICKTOCK_INPUT_DEVICE", "toaster");
-        QCOMPARE(touch(), int(PieMode::NodeChain));
+        qputenv("TICKTOCK_HANDHELD", "1");
+        for (const char *device : {"desktop", "toaster"}) { // off, or no such rows
+            qputenv("TICKTOCK_INPUT_DEVICE", device);
+            QCOMPARE(touch(), int(PieMode::NodeChain));
+        }
     }
 
     // A handheld is told by its DMI names.

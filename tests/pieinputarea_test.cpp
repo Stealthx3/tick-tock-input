@@ -1942,9 +1942,9 @@ private Q_SLOTS:
         QCOMPARE(o->property("given").toBool(), false);
     }
 
-    // Format 16: the area and ModuleInfo take the handheld's rows when told to,
-    // and not because the machine is one.
-    void handheldRowsWhenTurnedOn()
+    // Format 16: the area and ModuleInfo take the handheld's rows on a
+    // handheld, unless told not to.
+    void handheldRowsOnAHandheld()
     {
         const auto unset = qScopeGuard([] {
             qunsetenv("TICKTOCK_INPUT_DEVICE");
@@ -1957,7 +1957,9 @@ private Q_SLOTS:
         };
         for (const bool on : {false, true}) {
             if (on) {
-                qputenv("TICKTOCK_INPUT_DEVICE", "auto");
+                qunsetenv("TICKTOCK_INPUT_DEVICE");
+            } else {
+                qputenv("TICKTOCK_INPUT_DEVICE", "desktop");
             }
             QQmlEngine engine; // its own ModuleInfo
             QQmlComponent component(&engine);
@@ -1979,6 +1981,55 @@ private Q_SLOTS:
                 QMetaObject::invokeMethod(area.get(), "modeFor", Q_RETURN_ARG(int, mode), Q_ARG(QString, QLatin1String(input)));
                 QCOMPARE(mode, on || qstrcmp(input, "controller") == 0 ? 1 : 0);
             }
+        }
+    }
+
+    // On a handheld a pie is a ring or a chain by what is used in it, also
+    // when its host opened it in the other mode and that input was the active
+    // one all along.
+    void handheldPieFollowsTheInputInUse()
+    {
+        const auto unset = qScopeGuard([] {
+            qunsetenv("TICKTOCK_INPUT_DEVICE");
+        });
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        for (const bool handheld : {true, false}) {
+            qputenv("TICKTOCK_INPUT_DEVICE", handheld ? "pc-handheld" : "desktop");
+            QQuickWindow window;
+            window.resize(400, 400);
+            MockNotifyingController pie;
+            pie.controlActive = false;
+            pie.open = false;
+            auto area = makeArea(&pie);
+            QVERIFY(area);
+            area->setParentItem(window.contentItem());
+            area->setSize({400, 400});
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            const auto tap = [&] {
+                QTest::touchEvent(&window, screen.get()).press(0, QPoint(100, 100), &window);
+                QTest::touchEvent(&window, screen.get()).release(0, QPoint(100, 100), &window);
+            };
+            pie.setOpen(true);
+            tap();
+            QCOMPARE(pie.mode, handheld ? 1 : 0);
+            pie.setOpen(false);
+            pie.mode = 0; // the next one, opened by the mouse on the host's own widget
+            pie.setOpen(true);
+            tap();
+            QCOMPARE(pie.mode, handheld ? 1 : 0);
+            pie.setOpen(false);
+            pie.input = QStringLiteral("mouse");
+            QTest::mouseMove(&window, QPoint(200, 200));
+            pie.setOpen(true);
+            QTest::mouseMove(&window, QPoint(210, 200));
+            pie.setOpen(false);
+            pie.mode = handheld ? 1 : 0; // opened by a finger on the host's own widget
+            pie.input = QStringLiteral("touch");
+            pie.setOpen(true);
+            QTest::mouseMove(&window, QPoint(220, 200));
+            QCOMPARE(pie.mode, 0);
+            QCOMPARE(pie.input, handheld ? QStringLiteral("mouse") : QStringLiteral("touch"));
         }
     }
 

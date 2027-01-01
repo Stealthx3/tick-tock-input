@@ -246,6 +246,10 @@ private:
     /// so a pinch does not also turn the control (IN-7).
     void twoFinger(const char *device, qreal logScale, qreal degrees, QPointF at, qreal &acc);
     void resetTwoFinger();
+    void noteFinger(const QTouchEvent *e);
+    bool hoverOfFinger(const QHoverEvent *e) const;
+    bool m_fingerOnWindow = false; ///< A finger is down anywhere on this window.
+    std::optional<QPointF> m_fingerAt; ///< Where the last one was, in the scene.
     bool m_restsNext = false; ///< openedByKey(): the next pointer report only says where it rests.
     /// Whether a pointer report at `p` is motion: false when the pointer is
     /// where it last was (Qt Quick re-sends hover events at a still pointer

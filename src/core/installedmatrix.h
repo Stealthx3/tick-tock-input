@@ -20,10 +20,9 @@ std::string installedMatrixPath();
 /// it is DefaultRowsDevice.
 std::string rowsDevice();
 
-/// PC handhelds keep the desktop's rows until every surface that opens a pie
-/// takes its mode from the matrix: several write the node chain themselves
-/// (docs/matrix-data.md, "Devices"). "auto" then turns the handheld's on.
-inline constexpr const char *DefaultRowsDevice = "desktop";
+/// A PC handheld has the handheld's rows, every other machine the desktop's
+/// (docs/matrix-data.md, "Devices").
+inline constexpr const char *DefaultRowsDevice = "auto";
 
 /// Reads the matrix file at `path` and puts rowsDevice()'s rows in place. An
 /// unreadable file is an error that names it.

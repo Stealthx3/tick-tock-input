@@ -39,7 +39,7 @@
   "devices": [
     {
       "device": "pc-handheld",
-      "source": "Device and input matrix, PC handheld rows. Off by default (docs/matrix-data.md, Devices)",
+      "source": "Device and input matrix, PC handheld rows. On by default on a PC handheld (docs/matrix-data.md, Devices)",
       "rows": [
         { "input": "touch-screen", "mode": "child-ring", "source": "PC handheld · Touch screen. Tap the clock; press and hold; slide onto a slice; lift; press and hold cancels, and a tap on the hub goes home: the desktop touch screen's bindings" },
         { "input": "touchpad", "mode": "child-ring", "source": "PC handheld · Trackpads: child ring, like the sticks (decided 29 November 2026). A trackpad the system reports as a mouse comes in on the mouse row (open point)" }
