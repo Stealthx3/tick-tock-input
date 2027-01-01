@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include "gesturevalues.h"
+
 #include <map>
 #include <set>
 #include <optional>
@@ -97,6 +99,7 @@ struct Binding {
 /// How long a press must stay put to count as press and hold, and how far it
 /// may move meanwhile (version 4). Hosts read it instead of hard-coding.
 struct HoldTiming {
+    std::string timing; ///< The shared timing it is ("press-hold", "controller-hold"; version 16), whose value then counts; empty: its own.
     int ms = 0;
     double tolerance = 0; ///< Logical pixels; 0 for buttons.
     bool isGuess = false; ///< The design documents give no value.
@@ -113,21 +116,55 @@ struct MatrixRow {
     std::vector<Binding> bindings;
 };
 
+/// The devices a document can hold rows for (version 16). The first is the
+/// document's own; the rest are under `devices`.
+inline constexpr const char *DesktopDevice = "desktop";
+inline constexpr const char *HandheldDevice = "pc-handheld";
+
+/// Another device's rows, as far as they differ from the document's own.
+struct DeviceRow {
+    MatrixRow row; ///< Without `hold` or `bindings` of its own it takes those of the same input's row.
+    bool ownBindings = false;
+};
+struct DeviceRows {
+    std::string device;
+    std::vector<DeviceRow> rows;
+};
+
+/// A gesture of the vocabulary (version 16) and how the rows spell it.
+struct Gesture {
+    std::string name; ///< "twist"
+    std::vector<std::string> events; ///< The row events that carry it ("rotate"); empty: no row names it.
+    std::vector<std::string> timings; ///< The shared timings that decide it.
+    bool reserved = false; ///< A name kept for later: nothing recognises it.
+};
+
 struct Matrix {
     int release = 0;
-    std::string device;
+    std::string device; ///< Whose rows are in `rows`.
     std::vector<MatrixRow> rows;
+    std::vector<DeviceRows> devices; ///< Version 16.
+    std::vector<Gesture> gestures; ///< Version 16.
+    /// The shared timings and distances (version 16). An older document has
+    /// the built-in ones, with its touch screen row's hold as the press and hold.
+    GestureValues values;
+
+    /// Puts `device`'s rows in place of the same inputs' rows; an input it
+    /// does not list keeps its row. False, and nothing changed, when this
+    /// matrix has no such device. Before addRows(), which adds to what is there.
+    bool useDevice(const std::string &name);
 
     const MatrixRow *row(const std::string &input) const;
     /// The row's press and hold timing, or null when it has none.
     const HoldTiming *holdTiming(const std::string &input) const;
     /// Adds another document's rows, such as a draft row of a later release;
-    /// a row for an input this matrix already has replaces it.
+    /// a row for an input this matrix already has replaces it. The values
+    /// stay this matrix's.
     void addRows(const Matrix &other);
 };
 
 inline constexpr const char *MatrixFormatName = "org.ticktock.input-matrix";
-inline constexpr int MatrixFormatVersion = 15;
+inline constexpr int MatrixFormatVersion = 16;
 
 struct MatrixReadResult {
     std::optional<Matrix> matrix;
@@ -146,10 +183,6 @@ struct PieState {
     bool overList = false; ///< The input is over a scrollable list (only counts with no pie open; version 7).
     bool listOlderUp = false; ///< That list's older entries lie toward the top of the screen: scroll-list's sign flips.
 };
-
-/// A trigger counts as pressed past this much of its travel, for intents that
-/// take it as a button (zoom). PLACEHOLDER: no design document sets it.
-inline constexpr double TriggerPressThreshold = 0.5;
 
 /// Which inputs may zoom (the shell's settings, ticktockrc [Input]); the
 /// matrix says what zooms, this switches a kind of input off.

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Tick-Tock contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Where the installed matrix is, and how its rows read in QML: shared by
-// PieInputArea and the ModuleInfo singleton.
+// How the matrix's rows read in QML: shared by PieInputArea and the ModuleInfo
+// singleton.
 
 #pragma once
 
@@ -13,8 +13,6 @@
 
 namespace ticktock::input::qml
 {
-/// TICKTOCK_INPUT_MATRIX, or the installed desktop-release1.json; empty when neither.
-QString defaultMatrixPath();
 /// PieController.Mode for a mode: 0 node chain, 1 child ring.
 inline int controllerMode(PieMode mode)
 {

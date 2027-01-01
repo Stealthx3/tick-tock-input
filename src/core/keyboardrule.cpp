@@ -86,12 +86,8 @@ bool bitmapHasKey(const std::string &bitmap, int code, int wordBits)
 
 const HandheldModel *handheldWithoutBuiltInKeyboard(const MachineInfo &machine)
 {
-    for (const HandheldModel &model : handheldsWithoutBuiltInKeyboard) {
-        if (machine.vendor == model.vendor && machine.product == model.product) {
-            return &model;
-        }
-    }
-    return nullptr;
+    const HandheldModel *model = handheldModel(machine);
+    return model && model->phantomKeyboard ? model : nullptr;
 }
 
 KeyboardVerdict judgeKeyboard(const DeviceProperties &device, int wordBits)

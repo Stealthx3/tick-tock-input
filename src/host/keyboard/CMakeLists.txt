@@ -14,6 +14,7 @@ set(TICKTOCK_GREETER_OSK_CONFIG "${KDE_INSTALL_FULL_DATADIR}/tick-tock/greeter-o
 # login screen's tool starts without Qt.
 add_library(tick_tock_keyboard_rule STATIC
     ${PROJECT_SOURCE_DIR}/src/core/keyboardrule.cpp
+    ${PROJECT_SOURCE_DIR}/src/core/handheld.cpp
     udevinput.cpp)
 target_include_directories(tick_tock_keyboard_rule PUBLIC ${PROJECT_SOURCE_DIR}/src/core ${CMAKE_CURRENT_SOURCE_DIR})
 set_target_properties(tick_tock_keyboard_rule PROPERTIES AUTOMOC OFF POSITION_INDEPENDENT_CODE ON)

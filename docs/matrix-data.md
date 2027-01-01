@@ -2,7 +2,7 @@
 
 **Shared interface, owned by tick-tock-input.** The device and input matrix (design document: `tick-tock-shell/docs/design/device-input-matrix.md`, revision 95) says, for every device and input, which pie mode it uses and how it summons, aims, selects and goes back. This project keeps the matrix's rows as data, so a change to the matrix is an edit to a data file, not to code (README, "Done when"). Changes to the format go through a pull request reviewed by tick-tock-shell. Changes to the *rows* follow the design document: the data never settles a design question on its own.
 
-Format version: **15** (`secondary`: Ctrl+Enter for an open control's second action). Version 1 to 14 documents are still read. Code: `src/core/input.h` (`readMatrix`, `InputRouter`). Data: `data/desktop-release1.json`, the five desktop rows of release 1 (mouse, touchpad, keyboard only, pen, touch screen; plan section 2). The controller row is release 2: release 1 leaves room for it in the format (version 3) without building it (plan sections 4 and 9). A **release 2 draft** of it, `data/controller-release2-draft.json`, holds what an open control needs (the left stick, the right trigger, the D-pad, B) and, on an open pie, the D-pad, A, B and the triggers (zoom, or the right trigger's pull on an aimed pull slice). No release 1 host loads it; tests and tick-tock-controls add it explicitly (`Matrix::addRows`, `PieInputArea.extraMatrixPaths`). Its summons and stick on a pie are still to come.
+Format version: **16** (the gesture vocabulary: shared timings, gesture names, and a PC handheld beside the desktop). Version 1 to 15 documents are still read. Code: `src/core/input.h` (`readMatrix`, `InputRouter`), `src/core/gesturevalues.h`, `src/core/installedmatrix.h` and `src/core/handheld.h`. Data: `data/desktop-release1.json`, the five desktop rows of release 1 (mouse, touchpad, keyboard only, pen, touch screen; plan section 2). The controller row is release 2: release 1 leaves room for it in the format (version 3) without building it (plan sections 4 and 9). A **release 2 draft** of it, `data/controller-release2-draft.json`, holds what an open control needs (the left stick, the right trigger, the D-pad, B) and, on an open pie, the D-pad, A, B and the triggers (zoom, or the right trigger's pull on an aimed pull slice). No release 1 host loads it; tests and tick-tock-controls add it explicitly (`Matrix::addRows`, `PieInputArea.extraMatrixPaths`). Its summons and stick on a pie are still to come.
 
 | Version | Adds | Read by |
 |---|---|---|
@@ -21,6 +21,7 @@ Format version: **15** (`secondary`: Ctrl+Enter for an open control's second act
 | 13 | the `step-stop` intent | readers of 13 and later |
 | 14 | the `primary` intent | readers of 14 and later |
 | 15 | the `secondary` intent | readers of 15 and later |
+| 16 | `timings`, `gestures` and `devices`; a row's `hold` may name a shared `timing` | readers of 16 and later |
 
 A reader refuses a newer version than its own, so an older build fails with "unsupported matrix version" instead of misreading new names.
 
@@ -32,15 +33,115 @@ The host turns each device event into a raw event (`RawEvent`: the input it came
 
 **Held summons.** A summon made by a press (right button, barrel, press and hold) remembers that press; its release goes to the engine as a pointer release, so a one-stroke choice works and a release in the hub leaves the pie open. A later right-click is Back.
 
+## Shared timings
+
+The gesture vocabulary (design document: `tick-tock-shell/docs/design/gesture-vocabulary.md`, approved 30 December 2026) has one table of timings and distances for the whole shell. The matrix file's `timings` section is their home. No component keeps a copy of its own: it reads them by name, with no `PieInputArea` and no open pie.
+
+| `timings` entry | Value | Name in C++ and QML | Meaning | Guess |
+|---|---|---|---|---|
+| `press-hold` | 500 ms, 12 px | `pressHoldMs`, `pressHoldDistance` | Press and hold, for every pointer, pen and finger; past the distance a press is a stroke | yes |
+| `timepiece-move-hold` | 600 ms | `timepieceMoveHoldMs` | Hold to move The Timepiece | |
+| `list-hold` | 500 ms | `listHoldMs` | Hold a slice for its list (Wi-Fi, Bluetooth, Night light) | yes |
+| `overlay-hold` | 500 ms | `overlayHoldMs` | Meta+Space held: the overlay on every screen | yes |
+| `controller-hold` | 2000 ms | `controllerHoldMs` | Hold Guide, Menu, or View with Menu | |
+| `overlay-spread-hold` | 2000 ms | `overlaySpreadHoldMs` | This much longer: the overlay to every screen, where its summon is already a hold | |
+| `flick` | 600 px/s | `flickSpeed` | A stroke let go at least this fast is a flick | yes |
+| `pinch-notch` | 12% | `pinchNotch` (0.12) | One zoom notch | |
+| `twist-or-zoom` | 8° or 6% | `twistLock`, `zoomLock` (0.06) | Over a control, two fingers are a twist or a zoom, whichever comes first | yes |
+| `stick-center` | 15% | `stickCenter` (0.15) | A stick tilted less counts as centered | yes |
+| `trigger-press` | 50% | `triggerPress` (0.5) | A trigger counts as pressed past this much | yes |
+
+"Guess" is the vocabulary's own *guess* mark: no design document gives the value. The maintainer's approval settled the hold times; the others stay placeholders until a real device checks them. Distances are logical pixels.
+
+**In QML**, the `GestureValues` singleton of `org.ticktock.input`:
+
+```qml
+import QtQuick
+import org.ticktock.input
+
+MouseArea {
+    pressAndHoldInterval: GestureValues.pressHoldMs
+    onPressAndHold: openContext()
+}
+```
+
+**In C++**, `gestureValues()` of `TickTock::InputCore` (Qt Core only):
+
+```cpp
+#include <gesturevalues.h>
+
+m_timer.setInterval(ticktock::input::gestureValues().pressHoldMs);
+```
+
+`isGuess("press-hold")` answers in both. The values come from the installed matrix, or from the file `TICKTOCK_INPUT_MATRIX` names, read once per process. With no readable matrix they are the same numbers, built in (`GestureValues` in `gesturevalues.h`); a test keeps the two equal. An entry left out of `timings` keeps its built-in value and guess mark. A `PieInputArea` uses the values of the matrix it loaded (`matrixPath`).
+
+A document before version 16 has no `timings`: it gets the built-in values, with its touch screen row's `hold` as `press-hold`.
+
+A hold is judged by the events' own times, not by when a timer fires (the vocabulary's rule 5). A component that times a hold itself compares the timestamps of its press and its release, and lets a timer only act while the press is still down.
+
+## Gestures
+
+The `gestures` section lists the vocabulary's 17 names, the row events that carry each and the timings it uses. It describes the rows; the router does not read it. Use these names in code, data and documents.
+
+| Name | Row events | Name | Row events |
+|---|---|---|---|
+| `press` | `press`, `key` | `pinch` | `pinch` |
+| `release` | `release`, `key-release` | `twist` | `rotate` |
+| `move` | `move` | `point` | `stick` |
+| `tap` | none: a press and its release | `pull` | `trigger` |
+| `hold` | `hold` | `modifier-tap` | `key-tap` |
+| `stroke` | none: a press, moves and a release | `chord` | `key` |
+| `flick` | none: movement alone never chooses | `dwell` | reserved |
+| `drag` | `drag` | `switch` | reserved |
+| `scroll` | `scroll` | | |
+
+`dwell` and `switch` are reserved: they have no events, and a binding that names one is refused. The `gesture` row event is a gesture KWin recognises itself (the vocabulary's rule 6), not a name of its own. Nothing recognises a flick yet: only its speed is shared.
+
+## Devices
+
+`rows` belongs to the document's `device`, the desktop. `devices` holds the other devices' rows, each written as its differences from the desktop:
+
+- An input listed there replaces the desktop's row for that input. Left out, its `bindings` and `hold` stay the desktop's.
+- An input not listed keeps the desktop's row.
+
+There is one, `pc-handheld`. The device matrix gives a handheld child rings by touch and on its trackpads, and on its controller (in the controller draft). A mouse, a keyboard or a pen connected to it behaves as on a desktop.
+
+**What decides the device** (`rowsDevice()`, `src/core/installedmatrix.h`): the environment variable `TICKTOCK_INPUT_DEVICE`.
+
+| `TICKTOCK_INPUT_DEVICE` | Rows |
+|---|---|
+| unset | the desktop's (`DefaultRowsDevice`) |
+| `desktop` | the desktop's |
+| `pc-handheld` | the handheld's |
+| `auto` | the handheld's on a PC handheld, the desktop's elsewhere |
+
+Whether the machine is a PC handheld is a separate question, `isHandheld()` in `src/core/handheld.h`. It looks up the machine's DMI names in a small table: Valve Jupiter and Galileo, the Steam Deck LCD and OLED. The keyboard rule uses the same table (`docs/onscreen-keyboard.md`). For tests, `TICKTOCK_HANDHELD=1` or `0` forces the answer and `TICKTOCK_DMI_DIR` reads the names from another folder. In QML, `ModuleInfo.handheld` is that answer and `ModuleInfo.device` is the device whose rows are in use.
+
+**The handheld's rows are off by default, also on a handheld.** Several surfaces still open their pies as node chains whatever the matrix says: The Timepiece, home and search, the context pies, the notification pies and the lock screen's pie. With the handheld's rows on, such a pie would open as a node chain and change to child rings at the first touch. When each of them opens its pie in the mode of `ModuleInfo.modeFor(input)`, or the one `summonRequested` carries, `DefaultRowsDevice` becomes `auto`.
+
+**Open points**
+
+- **Trackpads.** A Wayland client sees a handheld's trackpad as a mouse, whose row stays a node chain. The handheld's `touchpad` row applies only to what Qt reports as a touchpad.
+- **The controller's summons** (hold Guide or Menu, or View with Menu) are still not rows: nothing reads a controller yet.
+
 ## The document
 
 ```json
 {
   "format": "org.ticktock.input-matrix",
-  "version": 15,
+  "version": 16,
   "device": "desktop",
   "release": 1,
   "source": "where the rows come from",
+  "timings": {
+    "press-hold": { "ms": 500, "px": 12, "isGuess": true, "note": "..." }
+  },
+  "gestures": [
+    { "name": "hold", "events": ["hold"], "timings": ["press-hold"], "note": "..." }
+  ],
+  "devices": [
+    { "device": "pc-handheld", "rows": [{ "input": "touch-screen", "mode": "child-ring" }] }
+  ],
   "rows": [
     {
       "input": "mouse",
@@ -57,9 +158,12 @@ The host turns each device event into a raw event (`RawEvent`: the input it came
 
 | Field | Meaning |
 |---|---|
+| `timings` | Version 16. The shared timings, by the names under "Shared timings". Each has the fields its entry needs (`ms`, `px`, `pxPerSecond`, `percent`, `degrees`), and may have `isGuess` and a `note`. An unknown name, a missing field or a value out of range is refused. |
+| `gestures[]` | Version 16. `name`, `events`, `timings`, `reserved`, `note` (see "Gestures"). |
+| `devices[]` | Version 16. `device` and its `rows` (see "Devices"). |
 | `input` | The row: `mouse`, `touchpad`, `keyboard`, `pen`, `touch-screen`; `controller` in the release 2 draft. Raw events name the row they come from. |
 | `mode` | `node-chain` or `child-ring`. `modeIsGuess` marks a mode the matrix itself calls a guess (the desktop touch screen). |
-| `hold` | Version 4, on rows with a press and hold: `{ "ms": 500, "tolerance": 12, "isGuess": true, "note": "..." }`, how long a press must stay put and how far (logical pixels; 0 for buttons) it may move meanwhile. `isGuess` marks values the design documents do not give. Hosts read it (`Matrix::holdTiming`, `PieInputArea.holdTiming(input)`) instead of hard-coding a hold; `PieInputArea` times the touch screen's press and hold with it. |
+| `hold` | Version 4, on rows with a press and hold: `{ "ms": 500, "tolerance": 12, "isGuess": true, "note": "..." }`, how long a press must stay put and how far (logical pixels; 0 for buttons) it may move meanwhile. `isGuess` marks values the design documents do not give. Hosts read it (`Matrix::holdTiming`, `PieInputArea.holdTiming(input)`) instead of hard-coding a hold; `PieInputArea` times the touch screen's press and hold with it. Version 16: `"timing": "press-hold"` or `"controller-hold"` names a shared timing, and then that value counts. The `ms` and `tolerance` beside it are copies for a program that reads the JSON itself; a test keeps them equal. |
 | `bindings[].event` | `move`, `press`, `release`, `key` (a key or combination), `key-tap` (a modifier tapped alone, such as Meta, which KWin delivers), `scroll`, `pinch`, `rotate` (a two-finger twist: `amount` in degrees, clockwise positive; version 2), `hold` (press and hold). Version 3: `stick` (a gamepad stick: `x` from -1 left to 1 right, `y` from -1 up to 1 down, inside the dead zone 0 and 0), `trigger` (an analog trigger: `amount` from 0, let go, to 1), `gesture` (a gesture the compositor recognises, such as `pinch-out-4`). Version 8: `key-release` (a key let go; `PieInputArea` sends it for every key but auto-repeats). Version 7: `drag` (a press moved past the hold tolerance, `amount` the pixels down the screen; no host routes it yet: lists keep their own drag handling, and the rows document it). |
 | `bindings[].control` | The button (`left`, `right`, `tip`, `barrel`; on a controller `A`, `B`, `X`, `Y`, `DpadUp`, `DpadDown`, `DpadLeft`, `DpadRight`, ...), the stick or trigger (`left`, `right`), the gesture (`pinch-out-4`), key or combination as Qt writes it (`Esc`, `Shift+F10`, `Ctrl+X`; `PieInputArea` drops the keypad modifier, so keypad Enter is `Enter`, keypad Up `Up` and keypad plus `+`, and drops Shift from a symbol that takes it to type, so Ctrl with Shift+= on a US layout is `Ctrl++`; letters, digits and named keys keep Shift), or a modifier held while scrolling (`Ctrl`). Empty matches any. `Ctrl+*`, `Alt+*` and `Meta+*` match any combination with that modifier. |
 | `bindings[].when` | `open`, `closed` or `any` (default): whether a pie must be open. `control` (version 2): only while a control is open in the pie's place (rule 2.7), such as the dial or the reel; `open` matches then too, so put `control` bindings first. `pull-slice` (version 4): only while a pie is open and its aimed slice is a pull slice (rule 2.14; the controller says so through a `pullAimed` property, tick-tock-controls' `ControlHost`); `open` matches then too. `list` (version 7): only while no pie is open and the input is over a scrollable list (the host says so: `PieState::overList`, `PieInputArea.overList`); `closed` matches then too. `timepiece` (version 5): only while no pie is open and the input is over the bare Timepiece (the host says so: `PieState::onTimepiece`, `PieInputArea.onTimepiece`); `closed` matches then too, so put `timepiece` bindings before `closed` ones for the same input. Over any other surface such input stays that surface's. `PieInputArea` gives a zoom here as `timepieceZoomRequested(delta)`, not to the pie. |
@@ -68,7 +172,7 @@ The host turns each device event into a raw event (`RawEvent`: the input it came
 | `bindings[].activates` | Using this binding makes its row the active input. |
 | `bindings[].note` | What the matrix says, or `GUESS:`, `PLACEHOLDER:` or `interpretation` when the data fills a gap. |
 
-Versions: a newer `version` is refused, and so is a name newer than the document's own version (an event, intent or `when`, a row's `hold`, a `zoom` over a list), since a reader of that version would refuse it. Within a version, unknown keys are ignored (such as the draft's `draft` note).
+Versions: a newer `version` is refused, and so is a name newer than the document's own version (an event, intent or `when`, a row's `hold`, a `zoom` over a list, `timings`, `gestures` or `devices`), since a reader of that version would refuse it. Within a version, unknown keys are ignored (such as the draft's `draft` note).
 
 ## Gaps filled in the data (open points)
 
@@ -79,13 +183,14 @@ These are marked in `desktop-release1.json` and listed in `docs/status.md`:
 - **Tab on an open control** (version 13; asked by tick-tock-controls for the music control's player pills): Tab goes to the control's next stop and Shift+Tab to the previous one (`step-stop`). A stop is whatever a control lets the keyboard visit in turn; other controls may have some later. A control without stops ignores both, and it is never a step, so no value moves. Either way the pie holds the key and nothing reaches the app below. One stop per press: a held Tab does not repeat. Enter then chooses the stop, through the control's `select()`. Space does not choose it (next point). With a pie and no control open, Tab still does nothing and is held. Qt reports Shift+Tab as a key of its own, Backtab; `PieInputArea` names it `Shift+Tab`. Controller buttons come with release 2.
 - **Space on an open control** (version 14; for the music control): Space runs the control's own main action (`primary`), such as play or pause, whatever is aimed; Enter chooses what is aimed. They are two intents because Space as Enter would close a dial and pick on the reel. A control without a main action ignores Space. Either way the pie holds the key, and a held Space acts once. With a pie and no control open, Space stays what it was.
 - **Ctrl+Enter on an open control** (version 15; for the music control): Ctrl with Enter, on the main block (`Ctrl+Return`) or the keypad (`Ctrl+Enter`), runs the control's second action (`secondary`), such as opening the player's window. It never counts as Enter's `select` too, whichever key is let go first. A control without a second action ignores it, the pie holds the key, and held it acts once. With a pie and no control open it stays a quick-select (`Ctrl+*`); put the control rows first.
-- **Hold timing** (version 4): the touch screen's press and hold is 500 ms within 12 px (guesses: the matrix names press and hold but gives no time or movement). `PieInputArea` judges a touch hold by the touch events' own timestamps, not by when its timer fires (SH-C3: on a busy machine a quick tap's lift can be handled after the timer, or a hold's before it); the timer only lets a hold with no pie open summon while the finger is still down, and a lift that shows a hold the timer missed summons then. The controller's hold is 2 s (given: hold Guide or Menu for 2 s). The pen row has no press and hold in the matrix (its context trigger is the barrel button), so it has no timing; a host that times a pen hold anyway (tick-tock-context-pies' title bar hook) is outside the matrix (open point).
-- **The trigger on an open pie** (release 2 draft, version 4): with a pull slice aimed, the right trigger pulls it past the rim; otherwise the triggers zoom, the right one in and the left one out, a notch each time one passes half its travel (INTERPRETATION for the artbook: rule 1.15 gives the triggers zoom, the motion studies' gamepad row gives the trigger the pull; asked by tick-tock-controls, its open point 22; the half-travel threshold is a placeholder). The left trigger zooms over an open control too, as Ctrl and the wheel do.
-- **Controller on an open control** (release 2 draft): the left stick aims, the right trigger pulls, D-pad up and down step (up raises), left and right step the second axis (right raises), B goes back (D-pad directions are guesses; rule 2.10 says left and right step one tick). On an open pie the D-pad steps as the arrow keys do (guess), A selects, B goes back. Over a control the right trigger pulls instead of zooming (interpretation of rule 1.15). The stick's dead zone (15%) is a placeholder in `PieInputArea`.
+- **Hold timing** (version 4): the touch screen's press and hold is 500 ms within 12 px (the shared `press-hold`; guesses, approved with the gesture vocabulary). `PieInputArea` judges a touch hold by the touch events' own timestamps, not by when its timer fires (SH-C3: on a busy machine a quick tap's lift can be handled after the timer, or a hold's before it); the timer only lets a hold with no pie open summon while the finger is still down, after whatever input was already waiting (so a late timer does not turn a tap into a hold), and a lift that shows a hold the timer missed summons then. A lift outside the 12 px is no hold, also when no move was reported before it. The controller's hold is 2 s (given: hold Guide or Menu for 2 s). The pen row has no press and hold in the matrix (its context trigger is the barrel button), so it has no timing; a host that times a pen hold anyway (tick-tock-context-pies' title bar hook) is outside the matrix (open point).
+- **The trigger on an open pie** (release 2 draft, version 4): with a pull slice aimed, the right trigger pulls it past the rim; otherwise the triggers zoom, the right one in and the left one out, a notch each time one passes half its travel (INTERPRETATION for the artbook: rule 1.15 gives the triggers zoom, the motion studies' gamepad row gives the trigger the pull; asked by tick-tock-controls, its open point 22; the half-travel threshold is the shared `trigger-press`, a guess). The left trigger zooms over an open control too, as Ctrl and the wheel do.
+- **Controller on an open control** (release 2 draft): the left stick aims, the right trigger pulls, D-pad up and down step (up raises), left and right step the second axis (right raises), B goes back (D-pad directions are guesses; rule 2.10 says left and right step one tick). On an open pie the D-pad steps as the arrow keys do (guess), A selects, B goes back. Over a control the right trigger pulls instead of zooming (interpretation of rule 1.15). The stick's dead zone (15%) is the shared `stick-center`, a guess.
 - **The four-finger pinch out** (version 3) is recognised by KWin, not by the router: the KWin script `src/host/overlaygesture` binds it, and the touchpad row's `gesture` line documents that binding. Changing it is a data edit and a script edit, an exception to "a matrix change is a data edit" (open point).
 - **Two-finger scroll on a touchpad** turns an open control like the wheel (interpretation; the plates name the wheel, one finger and a twist).
-- **Two fingers on a touch screen**: the stroke the first finger began is dropped, not released, so it chooses nothing; an open control's own drag ends (interpretation).
-- **Pinch and twist together** (IN-7): over an open control a two-finger gesture (touchpad or touch screen) locks to a twist once it has turned 8 degrees, or to a zoom once it has scaled 6%, whichever comes first, and gives only that until the fingers lift (PLACEHOLDER values, in `PieInputArea`; a design question). With no control open, a pinch zooms from the start. Pinch notches count in log scale, 12% each (PLACEHOLDER, open point 5), so growing to twice the size and shrinking to half are as many notches on every path; a new gesture, or a host pinch after a 300 ms pause, starts with no leftover, and half a wheel notch toward one zoom target (pie, clock, list) does not count toward another.
+- **Two fingers on a touch screen**: the stroke the first finger began is dropped, not released, so it chooses nothing; an open control's own drag is cancelled too, so it picks nothing (the vocabulary's rule 4).
+- **A lost touch** (the vocabulary's rule 4): when the compositor cancels the touch, as KWin does when it takes the fingers for a swipe of its own, the press ends with no gesture and chooses nothing, on a pie, on a control and after a hold that summoned. The controller gets `pointerCancelled()`.
+- **Pinch and twist together** (IN-7): over an open control a two-finger gesture (touchpad or touch screen) locks to a twist once it has turned 8 degrees, or to a zoom once it has scaled 6%, whichever comes first, and gives only that until the fingers lift (the shared `twist-or-zoom`, guesses). With no control open, a pinch zooms from the start. Pinch notches count in log scale, 12% each (the shared `pinch-notch`), so growing to twice the size and shrinking to half are as many notches on every path; a new gesture, or a host pinch after a 300 ms pause, starts with no leftover, and half a wheel notch toward one zoom target (pie, clock, list) does not count toward another.
 - **The status pie from the keyboard** (version 12; the maintainer's decision of 8 December 2026, TP-15 of the audit): the keyboard row's Meta+Alt+T with no pie open opens the Timepiece's status pie; with a pie open it stays the pie's Meta quick-select. Chosen because it is free: not Meta+Alt+S (Orca, the screen reader), not one of KWin's or Plasma's Meta+Alt defaults (the arrows, K, L, P, S), and not one of home's Meta quick-selects (A, C, F, M, P, S, T, W). In a session the key is a global shortcut that tick-tock-timepiece registers and handles itself, as the Alt tap goes through its KWin script; a changed key there is a data edit and a Timepiece edit.
 - **Meta from the keyboard** (the maintainer's decision of 4 December 2026): in release 1 the home pie opens at the pointer, not at the focused item. Tapped with a pie open (home, a search or the widget overlay over it), Meta closes it whole, as Esc pressed until it closes (version 11, `dismiss`; the maintainer's decision of 7 December 2026, HS-18). While a pie is open the session blocks KWin's Meta shortcut, so the pie's surface gets the key itself: `PieInputArea` takes Meta pressed and let go with no other key between as the tap.
 - **Pen barrel button** "cancels": read as rule 1.12's right-click action, back a level and then close (interpretation, as the case study notes).
@@ -124,3 +229,4 @@ These are marked in `desktop-release1.json` and listed in `docs/status.md`:
 | 13 | 2026-12-16 | Stops on an open control (asked by tick-tock-controls for the music control's player pills): the `step-stop` intent. Rows: the keyboard's Tab and Shift+Tab with a control open. `IntentKind::StepStop`; `PieInputArea` calls the controller's `stepStop(delta)` if it has one. A version 12 reader refuses version 13. |
 | 14 | 2026-12-16 | An open control's main action (for the music control's play or pause; decided by the integration session): the `primary` intent. Rows: the keyboard's Space with a control open. `IntentKind::Primary`; `PieInputArea` calls the controller's `primaryAction()` if it has one. A version 13 reader refuses version 14. |
 | 15 | 2026-12-16 | An open control's second action (for the music control's player window; decided by the integration session): the `secondary` intent. Rows: the keyboard's Ctrl+Return and Ctrl+Enter with a control open (they were quick-selects, which an open control ignores). `IntentKind::Secondary`; `PieInputArea` calls the controller's `secondaryAction()` if it has one. A version 14 reader refuses version 15. |
+| 16 | 2026-12-31 | The gesture vocabulary (approved by the maintainer on 30 December 2026; for the touch work): `timings`, the shared timings and distances; `gestures`, the vocabulary's names, with `dwell` and `switch` reserved; `devices`, with a PC handheld's rows, off by default; a row's `hold` may name a shared `timing`. `gestureValues()`, `isHandheld()`, `rowsDevice()`; in QML `GestureValues`, `ModuleInfo.handheld` and `ModuleInfo.device`. No row of the desktop changed. A version 15 reader refuses version 16. |

@@ -194,11 +194,16 @@ private:
     /// A touch event while one finger's stroke is owned: only that finger's
     /// moves and lift count.
     void ownedTouch(QTouchEvent *event);
-    /// The touch screen's hold from the matrix, or the placeholder.
-    int touchHoldMs() const;
+    /// The shared timings and distances: the loaded matrix's, or the
+    /// installed one's while none is.
+    const ticktock::input::GestureValues &values() const;
+    /// The touch screen's press and hold.
+    ticktock::input::HoldTiming touchHold() const;
     /// How long the touch that `end` lifts was down, by the events' times.
     qint64 touchHeldFor(const QTouchEvent *end) const;
-    qreal touchHoldTolerance() const;
+    /// The finger's press ends with no gesture and chooses nothing: a second
+    /// finger landed, or the compositor cancelled the touch.
+    void dropTouchPress();
     bool controllerHas(const char *signature) const;
     /// Sets the controller's `input` to the active input, for its hints; or
     /// its pie's, when the controller has a `pie` and no `input` of its own.
@@ -287,6 +292,7 @@ private:
     std::optional<QPointF> m_lastPointer; ///< Where the last pointer report or summon was.
     bool m_pointerLeft = false; ///< It has been somewhere else since, while this area was hidden.
     QBasicTimer m_holdTimer; ///< Press and hold on a touch screen.
+    bool m_holdTimerLate = false; ///< The timer came; what was already waiting is handled before the hold counts.
     bool m_holdArmed = false; ///< The touch down has not moved on, nor been dropped: it may still be a hold.
     bool m_holdSummoned = false; ///< Its hold already summoned (no pie was open): the lift is only the release.
     quint64 m_touchBeginTime = 0; ///< TouchBegin's timestamp: a hold is judged by the events' own times (SH-C3).
