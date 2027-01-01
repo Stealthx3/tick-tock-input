@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 #include <QJsonObject>
 
@@ -418,6 +419,22 @@ PieMode InputRouter::activeMode() const
     return row ? row->mode : PieMode::NodeChain;
 }
 
+namespace
+{
+constexpr const char *PointingInputs[] = {"mouse", "touchpad", "pen", "touch-screen"};
+}
+
+void InputRouter::pieOpened()
+{
+    std::set<PieMode> modes;
+    for (const char *input : PointingInputs) {
+        if (const MatrixRow *row = m_matrix.row(input)) {
+            modes.insert(row->mode);
+        }
+    }
+    m_sayMode = modes.size() > 1;
+}
+
 void InputRouter::cancelStroke(const std::string &input)
 {
     const std::string prefix = input + ":";
@@ -528,7 +545,13 @@ std::vector<Intent> InputRouter::handle(const RawEvent &e, const PieState &pie)
         if (b.intent == "select" && (e.event == "release" || e.event == "key-release") && !pressedWhileOpen) {
             continue;
         }
-        if (b.activates && e.device != m_active) {
+        // A key only says its mode when it takes over: the pie it finds open
+        // may be one it was given (the Menu key's).
+        const bool again = b.activates && m_sayMode && std::find(std::begin(PointingInputs), std::end(PointingInputs), e.device) != std::end(PointingInputs);
+        if (b.activates) {
+            m_sayMode = false;
+        }
+        if (b.activates && (e.device != m_active || again)) {
             m_active = e.device;
             Intent mode = make(IntentKind::SetMode);
             mode.mode = row->mode;

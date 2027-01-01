@@ -110,14 +110,16 @@ There is one, `pc-handheld`. The device matrix gives a handheld child rings by t
 
 | `TICKTOCK_INPUT_DEVICE` | Rows |
 |---|---|
-| unset | the desktop's (`DefaultRowsDevice`) |
+| unset | as `auto` (`DefaultRowsDevice`) |
 | `desktop` | the desktop's |
 | `pc-handheld` | the handheld's |
 | `auto` | the handheld's on a PC handheld, the desktop's elsewhere |
 
 Whether the machine is a PC handheld is a separate question, `isHandheld()` in `src/core/handheld.h`. It looks up the machine's DMI names in a small table: Valve Jupiter and Galileo, the Steam Deck LCD and OLED. The keyboard rule uses the same table (`docs/onscreen-keyboard.md`). For tests, `TICKTOCK_HANDHELD=1` or `0` forces the answer and `TICKTOCK_DMI_DIR` reads the names from another folder. In QML, `ModuleInfo.handheld` is that answer and `ModuleInfo.device` is the device whose rows are in use.
 
-**The handheld's rows are off by default, also on a handheld.** Several surfaces still open their pies as node chains whatever the matrix says: The Timepiece, home and search, the context pies, the notification pies and the lock screen's pie. With the handheld's rows on, such a pie would open as a node chain and change to child rings at the first touch. When each of them opens its pie in the mode of `ModuleInfo.modeFor(input)`, or the one `summonRequested` carries, `DefaultRowsDevice` becomes `auto`.
+**On a PC handheld the handheld's rows are on by default**, since 2026-12-31; `TICKTOCK_INPUT_DEVICE=desktop` turns them off. Everywhere else the desktop's apply, as before.
+
+**The mode follows the input, pie by pie.** A surface opens its pie in the mode of `modeFor(input)` for the input that asked. Where it does not know the input, it opens a node chain, and the first finger, mouse, pen or touchpad that touches the pie says its own mode, before its first submenu. When another input takes over an open pie, the change shows at the next submenu or zoom. On a desktop all four rows have the same mode, so nothing is said.
 
 **Open points**
 

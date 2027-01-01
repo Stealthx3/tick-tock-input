@@ -147,6 +147,9 @@ void PieInputArea::loadMatrix()
     }
     m_lastError.clear();
     m_router = std::make_unique<InputRouter>(std::move(*r.matrix));
+    if (pieOpen()) {
+        m_router->pieOpened();
+    }
     applySettings();
     Q_EMIT matrixChanged();
 }
@@ -435,7 +438,11 @@ void PieInputArea::controllerOpenChanged()
     }
     m_controllerOpen = open;
     qCDebug(lcInput) << "controller open" << open;
-    if (!open) {
+    if (open) {
+        if (m_router) {
+            m_router->pieOpened();
+        }
+    } else {
         m_enginePressed = false; // a closed pie holds no press
         m_regrabMouse = false;
         m_regrabTouch = false;
@@ -622,6 +629,7 @@ void PieInputArea::apply(const Intent &i)
         if (c->metaObject()->indexOfProperty("mode") >= 0) {
             c->setProperty("mode", mode);
         }
+        tellInput(); // also when it was the active input already (pieOpened())
         break;
     case IntentKind::Turn:
         if (controllerHas("turn(double)")) {
@@ -920,6 +928,11 @@ QString PieInputArea::hoverDevice(const QHoverEvent *e) const
 void PieInputArea::hoverEnterEvent(QHoverEvent *e)
 {
     notePointer(e->position());
+    if (hoverOfFinger(e)) {
+        m_lastPointer = e->position();
+        e->accept();
+        return;
+    }
     if (!movedTo(e->position())) {
         // A still pointer is not input: it must not switch the active input
         // or take the aim from the keys (rule 1.9).
@@ -933,6 +946,11 @@ void PieInputArea::hoverEnterEvent(QHoverEvent *e)
 void PieInputArea::hoverMoveEvent(QHoverEvent *e)
 {
     notePointer(e->position());
+    if (hoverOfFinger(e)) {
+        m_lastPointer = e->position();
+        e->accept();
+        return;
+    }
     if (!movedTo(e->position())) {
         // A still pointer is not input: it must not switch the active input
         // or take the aim from the keys (rule 1.9).
@@ -991,8 +1009,32 @@ bool PieInputArea::penEvent(QTabletEvent *e)
     return held;
 }
 
+void PieInputArea::noteFinger(const QTouchEvent *e)
+{
+    if (!e->device() || e->device()->type() != QInputDevice::DeviceType::TouchScreen) {
+        return;
+    }
+    m_fingerOnWindow = e->type() == QEvent::TouchBegin || e->type() == QEvent::TouchUpdate;
+    if (!e->points().isEmpty()) {
+        m_fingerAt = e->points().first().scenePosition();
+    }
+}
+
+bool PieInputArea::hoverOfFinger(const QHoverEvent *e) const
+{
+    // Qt Quick reports a hover where the finger is, for a stroke that another
+    // item of the surface holds too, and once more with the frame after its
+    // lift. That is no mouse: taken for one, a finger's stroke on the host's
+    // own widget turned its rings into a node chain.
+    return m_fingerOnWindow || (m_fingerAt && (mapToScene(e->position()) - *m_fingerAt).manhattanLength() < 2);
+}
+
 bool PieInputArea::eventFilter(QObject *watched, QEvent *e)
 {
+    if (watched == m_window
+        && (e->type() == QEvent::TouchBegin || e->type() == QEvent::TouchUpdate || e->type() == QEvent::TouchEnd || e->type() == QEvent::TouchCancel)) {
+        noteFinger(static_cast<QTouchEvent *>(e));
+    }
     if (watched == m_window
         && (e->type() == QEvent::TabletPress || e->type() == QEvent::TabletMove || e->type() == QEvent::TabletRelease)) {
         return penEvent(static_cast<QTabletEvent *>(e));

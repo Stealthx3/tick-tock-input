@@ -224,6 +224,14 @@ public:
     /// and its held activate. An empty `input` forgets every input's.
     void cancelStroke(const std::string &input = {});
 
+    /// A pie has opened. Its host may have given it another input's mode than
+    /// the active one's: a finger on the clock opens a ring while the last
+    /// thing here was the mouse. So the first pointer, pen or finger that does
+    /// something in it says its mode again, also when it is the active input
+    /// already. Only where those rows have different modes (a PC handheld);
+    /// where they are all alike, as on a desktop, nothing is said twice.
+    void pieOpened();
+
     /// The last event matched a binding, even one that gave no intent (an
     /// `ignore`, a zoom switched off in the settings, a fraction of a wheel
     /// notch): the input is held, not handed on to what lies below.
@@ -247,6 +255,7 @@ private:
     Matrix m_matrix;
     std::string m_active;
     bool m_matched = false;
+    bool m_sayMode = false; ///< pieOpened(), and no input in the pie since.
     ZoomInputs m_zoomInputs;
     std::string m_heldSummon; ///< "<input>:<control>" of a press that summoned and is still held.
     std::set<std::string> m_pressedWhileOpen; ///< "<input>:<control>" of presses and keys made while a pie was open (version 8).
