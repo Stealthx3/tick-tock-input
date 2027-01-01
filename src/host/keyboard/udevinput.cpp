@@ -5,7 +5,6 @@
 
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
 #include <dlfcn.h>
 
 namespace ticktock::input
@@ -212,27 +211,6 @@ bool Udev::drainMonitor()
         d->udev_device_unref(dev);
     }
     return any;
-}
-
-namespace
-{
-std::string firstLine(const std::string &path)
-{
-    std::ifstream in(path);
-    std::string line;
-    std::getline(in, line);
-    while (!line.empty() && (line.back() == ' ' || line.back() == '\r' || line.back() == '\t')) {
-        line.pop_back();
-    }
-    return line;
-}
-}
-
-MachineInfo readMachine()
-{
-    const char *dir = std::getenv("TICKTOCK_DMI_DIR");
-    const std::string base = dir && *dir ? dir : "/sys/class/dmi/id";
-    return {firstLine(base + "/sys_vendor"), firstLine(base + "/product_name")};
 }
 
 std::optional<bool> forcedKeyboardPresence()

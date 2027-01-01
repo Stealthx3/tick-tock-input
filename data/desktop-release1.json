@@ -1,9 +1,51 @@
 {
   "format": "org.ticktock.input-matrix",
-  "version": 15,
+  "version": 16,
   "device": "desktop",
   "release": 1,
-  "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), desktop rows in release 1 (plan section 2); artbook rules 1.2, 1.4, 1.11, 1.12, 1.15 (and the bare Timepiece's zoom, the maintainer's decision of 1 December 2026), 2.7, 2.9, 2.10, 5.7",
+  "source": "Device and input matrix, revision 95 (tick-tock-shell/docs/design/device-input-matrix.md), desktop rows in release 1 (plan section 2); the gesture vocabulary (docs/design/gesture-vocabulary.md there, approved 30 December 2026); artbook rules 1.2, 1.4, 1.11, 1.12, 1.15 (and the bare Timepiece's zoom, the maintainer's decision of 1 December 2026), 2.7, 2.9, 2.10, 5.7",
+  "timings": {
+    "press-hold": { "ms": 500, "px": 12, "isGuess": true, "note": "Press and hold, one for every pointer, pen and finger: this long, and no farther than this meanwhile. Approved (answer 2); the design documents give no source" },
+    "timepiece-move-hold": { "ms": 600, "note": "Hold to move The Timepiece (artbook plate p. 92; answer 3)" },
+    "list-hold": { "ms": 500, "isGuess": true, "note": "Hold a slice for its list: Wi-Fi, Bluetooth, Night light. Approved (answer 4)" },
+    "overlay-hold": { "ms": 500, "isGuess": true, "note": "Meta+Space held: the overlay on every screen. Approved (answer 5)" },
+    "controller-hold": { "ms": 2000, "note": "Hold Guide, Menu, or View with Menu (the device matrix; rules 1.2 and 2.18)" },
+    "overlay-spread-hold": { "ms": 2000, "note": "This much longer: the overlay to every screen, where its summon is already a hold (rule 5.7)" },
+    "flick": { "pxPerSecond": 600, "isGuess": true, "note": "GUESS: a stroke let go at least this fast is a flick" },
+    "pinch-notch": { "percent": 12, "note": "One zoom notch, after the motion studies' notch; counted in log scale, so growing and shrinking match" },
+    "twist-or-zoom": { "degrees": 8, "percent": 6, "isGuess": true, "note": "GUESS: over a control two fingers are a twist or a zoom, whichever comes first" },
+    "stick-center": { "percent": 15, "isGuess": true, "note": "GUESS: a stick tilted less counts as centered" },
+    "trigger-press": { "percent": 50, "isGuess": true, "note": "GUESS: a trigger counts as pressed past this much of its travel" }
+  },
+  "gestures": [
+    { "name": "press", "events": ["press", "key"], "note": "A button, key, tip or finger goes down. Passed on at once, never held back" },
+    { "name": "release", "events": ["release", "key-release"], "note": "It goes up" },
+    { "name": "move", "events": ["move"], "note": "The pointer, pen or finger moves" },
+    { "name": "tap", "timings": ["press-hold"], "note": "Down and up again, before the hold time and within the hold distance. The rows say it as a press and its release" },
+    { "name": "hold", "events": ["hold"], "timings": ["press-hold", "timepiece-move-hold", "list-hold", "overlay-hold", "controller-hold", "overlay-spread-hold"], "note": "Down for the hold time without leaving the hold distance" },
+    { "name": "stroke", "timings": ["press-hold"], "note": "Down, moved past the hold distance, and up. The rows say it as a press, moves and a release" },
+    { "name": "flick", "timings": ["flick"], "note": "A stroke still moving fast when let go. No row names it: movement alone never chooses" },
+    { "name": "drag", "events": ["drag"], "timings": ["press-hold"], "note": "Moving while down, reported as it happens" },
+    { "name": "scroll", "events": ["scroll"], "note": "Wheel or two-finger scroll, in notches, or pixels where the device gives them" },
+    { "name": "pinch", "events": ["pinch"], "timings": ["pinch-notch", "twist-or-zoom"], "note": "Fingers closing or opening, in notches" },
+    { "name": "twist", "events": ["rotate"], "timings": ["twist-or-zoom"], "note": "Two fingers turning, in degrees, clockwise positive" },
+    { "name": "point", "events": ["stick"], "timings": ["stick-center"], "note": "A direction with no position: a stick now, gyro or gaze later" },
+    { "name": "pull", "events": ["trigger"], "timings": ["trigger-press"], "note": "An analog trigger, 0 to 1" },
+    { "name": "modifier-tap", "events": ["key-tap"], "note": "Meta or Alt pressed and let go alone" },
+    { "name": "chord", "events": ["key"], "note": "Keys or buttons together, such as Ctrl++" },
+    { "name": "dwell", "reserved": true, "note": "Accessibility, to be defined in release 2" },
+    { "name": "switch", "reserved": true, "note": "Accessibility, to be defined in release 2" }
+  ],
+  "devices": [
+    {
+      "device": "pc-handheld",
+      "source": "Device and input matrix, PC handheld rows. Off by default (docs/matrix-data.md, Devices)",
+      "rows": [
+        { "input": "touch-screen", "mode": "child-ring", "source": "PC handheld · Touch screen. Tap the clock; press and hold; slide onto a slice; lift; press and hold cancels, and a tap on the hub goes home: the desktop touch screen's bindings" },
+        { "input": "touchpad", "mode": "child-ring", "source": "PC handheld · Trackpads: child ring, like the sticks (decided 29 November 2026). A trackpad the system reports as a mouse comes in on the mouse row (open point)" }
+      ]
+    }
+  ],
   "rows": [
     {
       "input": "mouse",
@@ -129,7 +171,7 @@
       "mode": "node-chain",
       "modeIsGuess": true,
       "source": "Desktop · Touch screen (node chain is a guess, as on tablets)",
-      "hold": { "ms": 500, "tolerance": 12, "isGuess": true, "note": "GUESS: the matrix says press and hold but gives no time or movement; about Plasma's touch long press. Hosts read this instead of hard-coding (tick-tock-context-pies' title bar hook, the Timepiece)" },
+      "hold": { "timing": "press-hold", "ms": 500, "tolerance": 12, "isGuess": true, "note": "The shared press and hold, whose value counts. ms and tolerance repeat it for a program that reads this file itself (tick-tock-context-pies' title bar hook)" },
       "bindings": [
         { "event": "drag", "when": "list", "intent": "scroll-list", "unit": "pixels", "note": "A one-finger drag scrolls a list; the list's own drag handler (documentation)" },
         { "event": "key-tap", "control": "Meta", "when": "open", "intent": "dismiss", "note": "Meta tapped with a pie open (home, a search or the widget overlay over it) closes it whole, as Esc pressed until it closes (the maintainer's decision of 7 December 2026, HS-18)" },

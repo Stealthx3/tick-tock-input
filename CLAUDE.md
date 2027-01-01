@@ -30,7 +30,7 @@ Scope, dependencies, prototype and done check are in `README.md`. Design sources
 
 Set at milestone M0 by the integration session (`tick-tock-shell`, plan sections 4, 7 and 8). The layers are separate CMake targets, and dependencies point host to renderer to core only:
 
-- `src/core`: `TickTock::InputCore`: raw events, intents, the matrix reader and `InputRouter` (`input.h`). The release 1 desktop rows are data in `data/desktop-release1.json`, documented in `docs/matrix-data.md`. C++ standard library, plus Qt Core for reading the matrix only.
+- `src/core`: `TickTock::InputCore`: raw events, intents, the matrix reader and `InputRouter` (`input.h`). The release 1 desktop rows are data in `data/desktop-release1.json`, documented in `docs/matrix-data.md`. `gesturevalues.h` has the gesture vocabulary's shared timings (from the same file) and `handheld.h` says whether the machine is a PC handheld. C++ standard library, plus Qt Core for reading the matrix only.
 - `src/renderer`: the QML module `org.ticktock.input` on Qt Quick: `PieInputArea`, which turns Qt input events into raw events and drives a `PieController` (by its QObject interface, no link to the engine). `QT_LOGGING_RULES="org.ticktock.input.debug=true"` logs every routed event.
 - `src/host`: Plasma host code, on libtaskmanager and layer-shell-qt: `tick-tock-first-test`, milestone M1's prototype (a pie of open windows on Meta), with its KWin script (`src/host/firsttest/kwinscript`, JavaScript, no compiled plugin). Off with `-DTICKTOCK_BUILD_HOST=OFF`.
 

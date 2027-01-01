@@ -27,6 +27,13 @@ class ModuleInfo : public QObject
     Q_PROPERTY(QString coreVersion READ coreVersion CONSTANT)
     /// Why the installed matrix could not be read; empty when it was.
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+    /// This machine is a PC handheld, such as a Steam Deck (handheld.h). It
+    /// says nothing about the rows in use: see `device`.
+    Q_PROPERTY(bool handheld READ handheld CONSTANT)
+    /// The device whose matrix rows are in use, as modeFor() answers:
+    /// "desktop" or "pc-handheld" (format 16, installedmatrix.h). Empty with
+    /// no matrix.
+    Q_PROPERTY(QString device READ device CONSTANT)
 
 public:
     explicit ModuleInfo(QObject *parent = nullptr);
@@ -34,6 +41,8 @@ public:
 
     QString coreVersion() const;
     QString lastError() const;
+    bool handheld() const;
+    QString device();
 
     /// The installed matrix row's pie mode as PieController.Mode (0 node
     /// chain, 1 child ring), or -1 when there is no row for `input` (or no

@@ -4,9 +4,16 @@
 // The release 1 desktop rows turn device input into the engine's intents, and
 // the mode switches the moment the active input changes (rule 1.9).
 
+#include "handheld.h"
 #include "input.h"
+#include "installedmatrix.h"
 
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace ticktock::input;
@@ -61,6 +68,13 @@ class RouterTest : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void init()
+    {
+        for (const char *name : {"TICKTOCK_INPUT_MATRIX", "TICKTOCK_INPUT_DEVICE", "TICKTOCK_HANDHELD", "TICKTOCK_DMI_DIR"}) {
+            qunsetenv(name);
+        }
+    }
+
     void desktopRowsRead()
     {
         const Matrix m = desktop();
@@ -656,7 +670,7 @@ private Q_SLOTS:
         QVERIFY(r2.matrix);
         InputRouter router(*r2.matrix, "keyboard");
         QCOMPARE(kinds(router.handle(ev("keyboard", "key", "Right"), true, true)), QStringLiteral("Step"));
-        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":16,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":17,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         // Versions 3 and 4 documents are still read.
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":3,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
         QVERIFY(readMatrix(R"({"format":"org.ticktock.input-matrix","version":4,"rows":[{"input":"mouse","mode":"node-chain"}]})").matrix);
@@ -812,6 +826,262 @@ private Q_SLOTS:
         const char *doc = R"({"format":"org.ticktock.input-matrix","version":5,"rows":[{"input":"mouse","mode":"node-chain",
             "bindings":[{"event":"scroll","control":"Ctrl","when":"timepiece","intent":"zoom"}]}]})";
         QVERIFY(readMatrix(doc).matrix);
+    }
+
+    // Version 16: the gesture vocabulary's values, in the matrix file and
+    // nowhere else. The table there has one row per entry here.
+    void sharedValues()
+    {
+        const GestureValues v = desktop().values;
+        QCOMPARE(v.pressHoldMs, 500);
+        QCOMPARE(v.pressHoldDistance, 12.0);
+        QCOMPARE(v.timepieceMoveHoldMs, 600);
+        QCOMPARE(v.listHoldMs, 500);
+        QCOMPARE(v.overlayHoldMs, 500);
+        QCOMPARE(v.controllerHoldMs, 2000);
+        QCOMPARE(v.overlaySpreadHoldMs, 2000);
+        QCOMPARE(v.flickSpeed, 600.0);
+        QCOMPARE(v.pinchNotch, 0.12);
+        QCOMPARE(v.twistLock, 8.0);
+        QCOMPARE(v.zoomLock, 0.06);
+        QCOMPARE(v.stickCenter, 0.15);
+        QCOMPARE(v.triggerPress, 0.5);
+        // Exactly those the vocabulary marks *guess*.
+        QCOMPARE(v.guesses, (std::set<std::string>{"press-hold", "list-hold", "overlay-hold", "flick", "twist-or-zoom", "stick-center", "trigger-press"}));
+        QVERIFY(v.isGuess("press-hold"));
+        QVERIFY(!v.isGuess("timepiece-move-hold"));
+    }
+
+    // With no matrix a program gets the very same values.
+    void theDefaultsAreTheFilesValues()
+    {
+        const GestureValues file = desktop().values;
+        const GestureValues built;
+        QCOMPARE(built.pressHoldMs, file.pressHoldMs);
+        QCOMPARE(built.pressHoldDistance, file.pressHoldDistance);
+        QCOMPARE(built.timepieceMoveHoldMs, file.timepieceMoveHoldMs);
+        QCOMPARE(built.listHoldMs, file.listHoldMs);
+        QCOMPARE(built.overlayHoldMs, file.overlayHoldMs);
+        QCOMPARE(built.controllerHoldMs, file.controllerHoldMs);
+        QCOMPARE(built.overlaySpreadHoldMs, file.overlaySpreadHoldMs);
+        QCOMPARE(built.flickSpeed, file.flickSpeed);
+        QCOMPARE(built.pinchNotch, file.pinchNotch);
+        QCOMPARE(built.twistLock, file.twistLock);
+        QCOMPARE(built.zoomLock, file.zoomLock);
+        QCOMPARE(built.stickCenter, file.stickCenter);
+        QCOMPARE(built.triggerPress, file.triggerPress);
+        QCOMPARE(built.guesses, file.guesses);
+
+        qputenv("TICKTOCK_INPUT_MATRIX", "/nonexistent/matrix.json");
+        const MatrixReadResult none = readInstalledMatrix();
+        QVERIFY(!none.matrix);
+        QVERIFY(QString::fromStdString(none.errors.front()).contains(QStringLiteral("/nonexistent/matrix.json")));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("built-in gesture values")));
+        QCOMPARE(gestureValues().timepieceMoveHoldMs, 600);
+    }
+
+    // A change to a value is a data edit, and a row's hold that names it follows.
+    void changingAValueIsADataEdit()
+    {
+        const auto timings = [](const char *json) {
+            return readMatrix(QStringLiteral(R"({"format":"org.ticktock.input-matrix","version":16,"timings":{%1},
+                "rows":[{"input":"touch-screen","mode":"node-chain","hold":{"timing":"press-hold","ms":500,"tolerance":12}}]})")
+                                  .arg(QString::fromUtf8(json))
+                                  .toStdString());
+        };
+        const MatrixReadResult r = timings(R"("press-hold":{"ms":650,"px":9},"stick-center":{"percent":30})");
+        QVERIFY(r.matrix);
+        QCOMPARE(r.matrix->values.pressHoldMs, 650);
+        QVERIFY(!r.matrix->values.isGuess("press-hold"));
+        QVERIFY(r.matrix->values.isGuess("flick")); // left out: the built-in value and its mark
+        QCOMPARE(r.matrix->values.stickCenter, 0.3);
+        QCOMPARE(r.matrix->holdTiming("touch-screen")->ms, 650); // not the copy beside it
+        QCOMPARE(r.matrix->holdTiming("touch-screen")->tolerance, 9.0);
+        // An added document's shared hold is this matrix's too.
+        MatrixReadResult c = timings(R"("controller-hold":{"ms":1500})");
+        QVERIFY(c.matrix);
+        c.matrix->addRows(read(CONTROLLER_DRAFT_FILE));
+        QCOMPARE(c.matrix->holdTiming("controller")->ms, 1500);
+        QCOMPARE(c.matrix->holdTiming("controller")->tolerance, 0.0);
+
+        for (const char *bad : {R"("press-hold":{"ms":0,"px":12})", R"("press-hold":{"ms":500})", R"("trigger-press":{"percent":120})", R"("double-tap":{"ms":300})"}) {
+            QVERIFY2(!timings(bad).matrix, bad);
+        }
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":16,"rows":[{"input":"pen","mode":"node-chain","hold":{"timing":"flick"}}]})").matrix);
+
+        // The trigger's threshold is the router's.
+        Matrix m = withControllerDraft();
+        m.values.triggerPress = 0.8;
+        InputRouter router(m);
+        QVERIFY(!kinds(router.handle(ev("controller", "trigger", "left", 0, 0, 0.7), true)).contains(QStringLiteral("Zoom")));
+        QVERIFY(kinds(router.handle(ev("controller", "trigger", "left", 0, 0, 0.9), true)).contains(QStringLiteral("Zoom")));
+    }
+
+    // tick-tock-context-pies reads the rows from the JSON itself, whatever
+    // the version: the first device's stay under `rows`, and the touch
+    // screen's hold keeps its numbers, the same as the shared ones.
+    void aProgramThatReadsTheJsonItself()
+    {
+        QFile f(QStringLiteral(MATRIX_FILE));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QJsonObject top = QJsonDocument::fromJson(f.readAll()).object();
+        QCOMPARE(top[u"device"].toString(), QStringLiteral("desktop"));
+        int touchRows = 0;
+        for (const QJsonValue &row : top[u"rows"].toArray()) {
+            QVERIFY(row[u"bindings"].isArray());
+            if (row[u"input"].toString() == QLatin1String("touch-screen")) {
+                ++touchRows;
+                QCOMPARE(row[u"mode"].toString(), QStringLiteral("node-chain"));
+                QCOMPARE(row[u"hold"][u"ms"].toInt(), desktop().values.pressHoldMs);
+                QCOMPARE(row[u"hold"][u"tolerance"].toDouble(), desktop().values.pressHoldDistance);
+            }
+        }
+        QCOMPARE(touchRows, 1);
+    }
+
+    // An older document has the built-in values, with its own touch hold.
+    void olderDocumentsKeepTheirHold()
+    {
+        const auto r = readMatrix(
+            R"({"format":"org.ticktock.input-matrix","version":15,"device":"desktop","rows":[{"input":"touch-screen","mode":"node-chain","hold":{"ms":700,"tolerance":20}}]})");
+        QVERIFY(r.matrix);
+        QCOMPARE(r.matrix->values.pressHoldMs, 700);
+        QCOMPARE(r.matrix->values.pressHoldDistance, 20.0);
+        QVERIFY(!r.matrix->values.isGuess("press-hold"));
+        QCOMPARE(r.matrix->values.timepieceMoveHoldMs, 600);
+        QVERIFY(r.matrix->devices.empty());
+        for (const char *name : {"timings", "devices", "gestures"}) {
+            const auto early = readMatrix(QStringLiteral(R"({"format":"org.ticktock.input-matrix","version":15,"%1":[],"rows":[{"input":"mouse","mode":"node-chain"}]})")
+                                              .arg(QLatin1String(name))
+                                              .toStdString());
+            QVERIFY(!early.matrix);
+            QVERIFY(QString::fromStdString(early.errors.front()).contains(QStringLiteral("version 16")));
+        }
+    }
+
+    // The vocabulary's names, and the row events that carry them.
+    void gestureNames()
+    {
+        const Matrix m = desktop();
+        QStringList names;
+        std::set<std::string> carried;
+        for (const Gesture &g : m.gestures) {
+            names << QString::fromStdString(g.name);
+            QCOMPARE(g.reserved, g.name == "dwell" || g.name == "switch");
+            carried.insert(g.events.begin(), g.events.end());
+        }
+        QCOMPARE(names.join(QLatin1Char(' ')), QStringLiteral("press release move tap hold stroke flick drag scroll pinch twist point pull modifier-tap chord dwell switch"));
+        // Every event of the rows is a gesture, but KWin's own (rule 6).
+        const Matrix all = withControllerDraft();
+        for (const MatrixRow &row : all.rows) {
+            for (const Binding &b : row.bindings) {
+                QVERIFY2(carried.count(b.event) || b.event == "gesture", b.event.c_str());
+            }
+        }
+        // A reserved name is no event, and nothing may carry it.
+        const auto doc = [](const char *gestures, const char *event) {
+            return readMatrix(QStringLiteral(R"({"format":"org.ticktock.input-matrix","version":16,"gestures":[%1],"rows":[{"input":"mouse","mode":"node-chain","bindings":[{"event":"%2","intent":"select"}]}]})")
+                                  .arg(QLatin1String(gestures), QLatin1String(event))
+                                  .toStdString());
+        };
+        QVERIFY(doc("", "press").matrix);
+        QVERIFY(!doc("", "dwell").matrix);
+        QVERIFY(!doc(R"({"name":"dwell","reserved":true,"events":["hold"]})", "press").matrix);
+        QVERIFY(!doc(R"({"name":"twist","events":["spin"]})", "press").matrix);
+        QVERIFY(!doc(R"({"name":"tap","timings":["tap-hold"]})", "press").matrix);
+    }
+
+    // The PC handheld: child rings by touch and on its trackpads; whatever it
+    // does not list stays the desktop's.
+    void handheldRows()
+    {
+        Matrix m = desktop();
+        QCOMPARE(m.device, std::string("desktop"));
+        QVERIFY(!m.useDevice("phone")); // no such rows: nothing changes
+        QCOMPARE(int(m.row("touch-screen")->mode), int(PieMode::NodeChain));
+        QVERIFY(m.useDevice("desktop"));
+        QVERIFY(m.useDevice("pc-handheld"));
+        QCOMPARE(m.device, std::string("pc-handheld"));
+        QCOMPARE(m.rows.size(), desktop().rows.size());
+        QCOMPARE(int(m.row("touch-screen")->mode), int(PieMode::ChildRing));
+        QVERIFY(!m.row("touch-screen")->modeIsGuess); // the device matrix says so
+        QCOMPARE(m.row("touch-screen")->device, std::string("pc-handheld"));
+        QCOMPARE(m.row("touch-screen")->bindings.size(), desktop().row("touch-screen")->bindings.size());
+        QCOMPARE(m.holdTiming("touch-screen")->ms, 500);
+        QCOMPARE(int(m.row("touchpad")->mode), int(PieMode::ChildRing));
+        QCOMPARE(int(m.row("mouse")->mode), int(PieMode::NodeChain));
+        QCOMPARE(int(m.row("keyboard")->mode), int(PieMode::ChildRing));
+
+        // A finger on the open pie switches it to rings, and still aims.
+        InputRouter router(m, "mouse");
+        const auto out = router.handle(ev("touch-screen", "press"), true);
+        QCOMPARE(kinds(out), QStringLiteral("SetMode,Press"));
+        QCOMPARE(int(out.at(0).mode), int(PieMode::ChildRing));
+        InputRouter summoning(m, "mouse");
+        const auto summon = summoning.handle(ev("touch-screen", "hold"), false);
+        QCOMPARE(kinds(summon), QStringLiteral("SetMode,SummonContext"));
+        QCOMPARE(int(summon.at(1).mode), int(PieMode::ChildRing));
+
+        Matrix draft = read(CONTROLLER_DRAFT_FILE);
+        QVERIFY(draft.useDevice("pc-handheld"));
+        QCOMPARE(int(draft.row("controller")->mode), int(PieMode::ChildRing));
+        QVERIFY(!draft.row("controller")->bindings.empty());
+
+        // A row with nothing to take its bindings from is a mistake.
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":16,"device":"desktop","rows":[{"input":"mouse","mode":"node-chain"}],
+            "devices":[{"device":"pc-handheld","rows":[{"input":"controller","mode":"child-ring"}]}]})").matrix);
+        QVERIFY(!readMatrix(R"({"format":"org.ticktock.input-matrix","version":16,"device":"desktop","rows":[{"input":"mouse","mode":"node-chain"}],
+            "devices":[{"device":"desktop","rows":[]}]})").matrix);
+    }
+
+    // Which device's rows a program reads: the desktop's, also on a handheld,
+    // until it is turned on.
+    void handheldIsOffByDefault()
+    {
+        qputenv("TICKTOCK_INPUT_MATRIX", MATRIX_FILE);
+        const auto touch = [] {
+            return int(readInstalledMatrix().matrix->row("touch-screen")->mode);
+        };
+        qputenv("TICKTOCK_HANDHELD", "1");
+        QVERIFY(isHandheld());
+        QCOMPARE(rowsDevice(), std::string("desktop"));
+        QCOMPARE(touch(), int(PieMode::NodeChain));
+        qputenv("TICKTOCK_INPUT_DEVICE", "auto");
+        QCOMPARE(rowsDevice(), std::string("pc-handheld"));
+        QCOMPARE(touch(), int(PieMode::ChildRing));
+        qputenv("TICKTOCK_HANDHELD", "0");
+        QCOMPARE(rowsDevice(), std::string("desktop"));
+        QCOMPARE(touch(), int(PieMode::NodeChain));
+        qputenv("TICKTOCK_INPUT_DEVICE", "pc-handheld");
+        QCOMPARE(touch(), int(PieMode::ChildRing));
+        qputenv("TICKTOCK_INPUT_DEVICE", "toaster");
+        QCOMPARE(touch(), int(PieMode::NodeChain));
+    }
+
+    // A handheld is told by its DMI names.
+    void handheldByTheMachine()
+    {
+        QVERIFY(handheldModel({"Valve", "Jupiter"}));
+        QVERIFY(handheldModel({"Valve", "Galileo"}));
+        QVERIFY(!handheldModel({"Valve", ""}));
+        QVERIFY(!handheldModel({"", ""}));
+        QTemporaryDir dmi;
+        const auto write = [&](const char *name, const char *text) {
+            QFile f(dmi.filePath(QLatin1String(name)));
+            return f.open(QIODevice::WriteOnly) && f.write(text) > 0;
+        };
+        qputenv("TICKTOCK_DMI_DIR", dmi.path().toLocal8Bit());
+        QVERIFY(!isHandheld()); // no names at all
+        QVERIFY(write("sys_vendor", "Valve\n"));
+        QVERIFY(write("product_name", "Galileo\n"));
+        QVERIFY(isHandheld());
+        qputenv("TICKTOCK_HANDHELD", "0"); // the override wins
+        QVERIFY(!isHandheld());
+        qputenv("TICKTOCK_HANDHELD", "maybe"); // and says 0 or 1
+        QVERIFY(isHandheld());
+        qunsetenv("TICKTOCK_HANDHELD");
+        QVERIFY(write("product_name", "A Laptop\n"));
+        QVERIFY(!isHandheld());
     }
 
     void rejectsBadDocuments()

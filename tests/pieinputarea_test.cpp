@@ -10,6 +10,8 @@
 #include <KConfig>
 #include <KConfigGroup>
 #include <QCoreApplication>
+#include <QFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QKeyEvent>
 #include <QPointingDevice>
@@ -22,6 +24,7 @@
 #include <QSignalSpy>
 #include <QTabletEvent>
 #include <QTest>
+#include <QTimer>
 #include <QTouchEvent>
 #include <QWheelEvent>
 
@@ -1419,6 +1422,161 @@ private Q_SLOTS:
         area->setParentItem(nullptr);
     }
 
+    void aCancelledTouchChoosesNothing()
+    {
+        // The gesture vocabulary's rule 4: a press the compositor takes away
+        // (KWin does for its three-finger swipe) ends with no gesture. It is
+        // no lift: it chooses no slice, opens no item's context, and a hold
+        // running with no pie open summons nothing.
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockCancelController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QSignalSpy summon(area.get(), SIGNAL(summonRequested(QString, qreal, qreal, bool, int)));
+        const auto strokes = [&] {
+            return pie.calls.filter(QRegularExpression(QStringLiteral("^(back|pointer(Pressed|Released|Cancelled))")));
+        };
+        const auto cancel = [&] {
+            QTouchEvent e(QEvent::TouchCancel, screen.get());
+            QCoreApplication::sendEvent(&window, &e);
+        };
+
+        // A short press, then one held past the hold time.
+        for (const int wait : {0, 650}) {
+            pie.calls.clear();
+            QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50));
+            QTest::qWait(wait);
+            cancel();
+            QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 50 50"), QStringLiteral("pointerCancelled")}));
+            QVERIFY(!area->property("activateHeld").toBool());
+        }
+
+        // No pie open, cancelled before the hold time.
+        pie.open = false;
+        pie.calls.clear();
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50));
+        cancel();
+        QTest::qWait(650);
+        QCOMPARE(summon.count(), 0);
+        QCOMPARE(strokes(), QStringList());
+
+        // A hold that summoned, cancelled while the finger slides: the pie
+        // stays as it is and its press ends.
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50));
+        QTRY_COMPARE_WITH_TIMEOUT(summon.count(), 1, 1500);
+        pie.open = true;
+        QTest::touchEvent(&window, screen.get()).move(0, QPoint(120, 60));
+        cancel();
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerCancelled")}));
+
+        // And the next touch is a whole new press.
+        pie.calls.clear();
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(60, 60));
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(60, 60));
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 60 60"), QStringLiteral("pointerReleased 60 60")}));
+        area->setParentItem(nullptr);
+    }
+
+    void aSecondFingerCancelsTheFirstPress()
+    {
+        // Rule 4 again. Over an open control the first finger's press used to
+        // be let go where it was, which picked an entry on the reel.
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockCancelController control; // controlActive
+        auto area = makeArea(&control);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QSignalSpy summon(area.get(), SIGNAL(summonRequested(QString, qreal, qreal, bool, int)));
+        const auto strokes = [&] {
+            return control.calls.filter(QRegularExpression(QStringLiteral("^(back|pointer(Pressed|Released|Cancelled))")));
+        };
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50));
+        QTest::touchEvent(&window, screen.get()).stationary(0).press(1, QPoint(120, 50));
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(50, 50)).release(1, QPoint(120, 50));
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerPressed 50 50"), QStringLiteral("pointerCancelled")}));
+
+        // The finger that summoned by a hold is a press too.
+        control.open = false;
+        control.controlActive = false;
+        control.calls.clear();
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50));
+        QTRY_COMPARE_WITH_TIMEOUT(summon.count(), 1, 1500);
+        control.open = true;
+        QTest::touchEvent(&window, screen.get()).stationary(0).press(1, QPoint(120, 50));
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(50, 50)).release(1, QPoint(120, 50));
+        QCOMPARE(strokes(), QStringList({QStringLiteral("pointerCancelled")}));
+        area->setParentItem(nullptr);
+    }
+
+    void aLateTimerMakesNoHold()
+    {
+        // Rule 5 with no pie open, where the hold acts while the finger is
+        // down: on a busy computer the timer and a quick tap's lift come due
+        // together, and the tap must not summon. Here the lift is handled
+        // right after the timer, in the same round of the event loop.
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        MockCancelController pie;
+        pie.open = false;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        QSignalSpy summon(area.get(), SIGNAL(summonRequested(QString, qreal, qreal, bool, int)));
+        const auto touch = [&](QEvent::Type type, QEventPoint::State state, quint64 at) {
+            QTouchEvent e(type, screen.get(), Qt::NoModifier, {QEventPoint(0, state, QPointF(50, 50), QPointF(50, 50))});
+            e.setTimestamp(at);
+            QCoreApplication::sendEvent(area.get(), &e);
+        };
+        touch(QEvent::TouchBegin, QEventPoint::Pressed, 10000);
+        QTimer::singleShot(560, Qt::PreciseTimer, area.get(), [&] { // the hold timer is coarse: 500 ms give or take 25
+            touch(QEvent::TouchEnd, QEventPoint::Released, 10100);
+        });
+        QTest::qSleep(650);
+        QTest::qWait(200);
+        QCOMPARE(summon.count(), 0);
+
+        // A finger still down then does summon.
+        touch(QEvent::TouchBegin, QEventPoint::Pressed, 20000);
+        QTest::qSleep(600);
+        QTRY_COMPARE_WITH_TIMEOUT(summon.count(), 1, 1000);
+        touch(QEvent::TouchEnd, QEventPoint::Released, 20700);
+        QCOMPARE(summon.count(), 1);
+    }
+
+    void aLongStrokeIsNoHold()
+    {
+        // Rule 3: lifted farther away than the hold distance, with no move
+        // reported on the way, a long press is a stroke.
+        std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        QQuickWindow window;
+        window.resize(200, 200);
+        MockCancelController pie;
+        pie.controlActive = false;
+        auto area = makeArea(&pie);
+        QVERIFY(area);
+        area->setParentItem(window.contentItem());
+        area->setSize(QSizeF(200, 200));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::touchEvent(&window, screen.get()).press(0, QPoint(50, 50));
+        QTest::qWait(650);
+        QTest::touchEvent(&window, screen.get()).release(0, QPoint(150, 50));
+        QVERIFY2(pie.calls.contains(QStringLiteral("pointerReleased 150 50")), qPrintable(pie.calls.join(u';')));
+        QVERIFY(!pie.calls.contains(QStringLiteral("back")));
+        area->setParentItem(nullptr);
+    }
+
     void anOwnedMousePressHoldsEverythingElse()
     {
         // The reel's letters (the maintainer, 2026-12-18): from the press to
@@ -1762,6 +1920,97 @@ private Q_SLOTS:
         QCOMPARE(o->property("controller").toInt(), -1); // release 1 only: no draft
         QCOMPARE(o->property("touchHold").toInt(), 500);
         QCOMPARE(o->property("error").toString(), QString());
+    }
+
+    // Format 16: the shared values in QML, with no PieInputArea and no pie.
+    void gestureValuesInQml()
+    {
+        qputenv("TICKTOCK_INPUT_MATRIX", MATRIX_FILE);
+        QQmlComponent component(&m_engine);
+        component.setData("import QtQml\nimport org.ticktock.input\nQtObject {\n"
+                          "  property var v: [GestureValues.pressHoldMs, GestureValues.pressHoldDistance, GestureValues.timepieceMoveHoldMs,\n"
+                          "    GestureValues.listHoldMs, GestureValues.overlayHoldMs, GestureValues.controllerHoldMs, GestureValues.overlaySpreadHoldMs,\n"
+                          "    GestureValues.flickSpeed, GestureValues.pinchNotch, GestureValues.twistLock, GestureValues.zoomLock,\n"
+                          "    GestureValues.stickCenter, GestureValues.triggerPress].join(\"; \")\n"
+                          "  property bool guess: GestureValues.isGuess(\"press-hold\")\n"
+                          "  property bool given: GestureValues.isGuess(\"controller-hold\")\n}",
+                          QUrl());
+        std::unique_ptr<QObject> o(component.create());
+        QVERIFY2(o, qPrintable(component.errorString()));
+        QCOMPARE(o->property("v").toString(), QStringLiteral("500; 12; 600; 500; 500; 2000; 2000; 600; 0.12; 8; 0.06; 0.15; 0.5"));
+        QCOMPARE(o->property("guess").toBool(), true);
+        QCOMPARE(o->property("given").toBool(), false);
+    }
+
+    // Format 16: the area and ModuleInfo take the handheld's rows when told to,
+    // and not because the machine is one.
+    void handheldRowsWhenTurnedOn()
+    {
+        const auto unset = qScopeGuard([] {
+            qunsetenv("TICKTOCK_INPUT_DEVICE");
+            qunsetenv("TICKTOCK_HANDHELD");
+        });
+        qputenv("TICKTOCK_INPUT_MATRIX", MATRIX_FILE);
+        qputenv("TICKTOCK_HANDHELD", "1");
+        const auto info = [](QObject *o) {
+            return QStringLiteral("%1 %2 %3 %4").arg(o->property("handheld").toBool()).arg(o->property("device").toString()).arg(o->property("touch").toInt()).arg(o->property("mouse").toInt());
+        };
+        for (const bool on : {false, true}) {
+            if (on) {
+                qputenv("TICKTOCK_INPUT_DEVICE", "auto");
+            }
+            QQmlEngine engine; // its own ModuleInfo
+            QQmlComponent component(&engine);
+            component.setData("import QtQml\nimport org.ticktock.input\nQtObject {\n"
+                              "  property bool handheld: ModuleInfo.handheld\n  property string device: ModuleInfo.device\n"
+                              "  property int touch: ModuleInfo.modeFor(\"touch-screen\")\n  property int mouse: ModuleInfo.modeFor(\"mouse\")\n}",
+                              QUrl());
+            std::unique_ptr<QObject> o(component.create());
+            QVERIFY2(o, qPrintable(component.errorString()));
+            QCOMPARE(info(o.get()), on ? QStringLiteral("1 pc-handheld 1 0") : QStringLiteral("1 desktop 0 0"));
+
+            MockController pie;
+            pie.open = false;
+            auto area = makeArea(&pie); // with the controller draft added
+            QVERIFY(area);
+            QCOMPARE(area->property("lastError").toString(), QString());
+            for (const char *input : {"touch-screen", "controller"}) {
+                int mode = -2;
+                QMetaObject::invokeMethod(area.get(), "modeFor", Q_RETURN_ARG(int, mode), Q_ARG(QString, QLatin1String(input)));
+                QCOMPARE(mode, on || qstrcmp(input, "controller") == 0 ? 1 : 0);
+            }
+        }
+    }
+
+    // A matrix that says so changes the recognisers: the stick's center and
+    // the pinch notch here (format 16).
+    void theRecognisersUseTheMatrixsValues()
+    {
+        QFile f(QStringLiteral(MATRIX_FILE));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QByteArray data = f.readAll();
+        data.replace(R"("stick-center": { "percent": 15)", R"("stick-center": { "percent": 40)");
+        data.replace(R"("pinch-notch": { "percent": 12)", R"("pinch-notch": { "percent": 50)");
+        QTemporaryDir dir;
+        QFile changed(dir.filePath(QStringLiteral("matrix.json")));
+        QVERIFY(changed.open(QIODevice::WriteOnly));
+        changed.write(data);
+        changed.close();
+        MockControlHost host;
+        auto area = makeArea(&host);
+        QVERIFY(area);
+        area->setProperty("matrixPath", changed.fileName());
+        QCOMPARE(area->property("lastError").toString(), QString());
+        QMetaObject::invokeMethod(area.get(), "gamepadStick", Q_ARG(QString, QStringLiteral("left")), Q_ARG(qreal, 0.3), Q_ARG(qreal, 0));
+        QCOMPARE(host.calls, QStringList()); // centered still
+        QMetaObject::invokeMethod(area.get(), "gamepadStick", Q_ARG(QString, QStringLiteral("left")), Q_ARG(qreal, 0.5), Q_ARG(qreal, 0));
+        QCOMPARE(host.calls, QStringList({QStringLiteral("aim 90 0.5")}));
+        host.open = false;
+        host.controlActive = false;
+        area->setProperty("overList", true);
+        QSignalSpy zoom(area.get(), SIGNAL(listZoomRequested(int)));
+        QMetaObject::invokeMethod(area.get(), "touchPinch", Q_ARG(qreal, 1.0));
+        QCOMPARE(zoom.count(), 1); // ln 2 / ln 1.5
     }
 
     void overlayGesture()

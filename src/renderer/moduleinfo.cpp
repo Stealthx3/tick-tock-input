@@ -4,8 +4,8 @@
 #include "moduleinfo.h"
 #include "matrixfile.h"
 
-#include <QFile>
-
+#include <handheld.h>
+#include <installedmatrix.h>
 #include <ticktock_input.h>
 
 using namespace ticktock::input;
@@ -34,14 +34,11 @@ const Matrix *ModuleInfo::matrix()
     // a running session.
     if (!m_loaded) {
         m_loaded = true;
-        const QString path = qml::defaultMatrixPath();
-        QFile f(path);
-        if (path.isEmpty() || !f.open(QIODevice::ReadOnly)) {
-            m_lastError = QStringLiteral("cannot read the input matrix %1").arg(path.isEmpty() ? QStringLiteral("(not installed)") : path);
-        } else if (MatrixReadResult r = readMatrix(f.readAll().toStdString()); r.matrix) {
+        MatrixReadResult r = readInstalledMatrix();
+        if (r.matrix) {
             m_matrix = std::make_unique<Matrix>(std::move(*r.matrix));
         } else {
-            m_lastError = path + QStringLiteral(": ") + QString::fromStdString(r.errors.front());
+            m_lastError = QString::fromStdString(r.errors.front());
         }
         if (!m_lastError.isEmpty()) {
             qWarning("ModuleInfo: %s", qPrintable(m_lastError));
@@ -49,6 +46,17 @@ const Matrix *ModuleInfo::matrix()
         }
     }
     return m_matrix.get();
+}
+
+bool ModuleInfo::handheld() const
+{
+    return isHandheld();
+}
+
+QString ModuleInfo::device()
+{
+    const Matrix *m = matrix();
+    return m ? QString::fromStdString(m->device) : QString();
 }
 
 int ModuleInfo::modeFor(const QString &input)

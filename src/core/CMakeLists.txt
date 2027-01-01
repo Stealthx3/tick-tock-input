@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Tick-Tock contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-add_library(tick_tock_input_core STATIC version.cpp input.cpp keyboardrule.cpp)
+add_library(tick_tock_input_core STATIC version.cpp input.cpp installedmatrix.cpp handheld.cpp keyboardrule.cpp)
 add_library(TickTock::InputCore ALIAS tick_tock_input_core)
 set_target_properties(tick_tock_input_core PROPERTIES
     EXPORT_NAME InputCore
@@ -20,6 +20,9 @@ install(TARGETS tick_tock_input_core EXPORT TickTockInputTargets ${KDE_INSTALL_T
 install(FILES
     ticktock_input.h
     input.h
+    gesturevalues.h
+    installedmatrix.h
+    handheld.h
     keyboardrule.h
     "${CMAKE_CURRENT_BINARY_DIR}/ticktock_input_version.h"
     DESTINATION "${KDE_INSTALL_INCLUDEDIR}/TickTock/Input"

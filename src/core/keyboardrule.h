@@ -23,13 +23,15 @@
 //     keyboard's node (ID_INPUT_TOUCHPAD) does not leave it out: no mouse
 //     reports one;
 //   - it is not the built-in keyboard port (i8042) of a handheld that has no
-//     keyboard there (handheldsWithoutBuiltInKeyboard): the port reports a
+//     keyboard there (handheld.h, phantomKeyboard): the port reports a
 //     laptop's full key map, so only the machine (DMI) tells them apart;
 //   - it has letter and number keys: KEY_Q to KEY_P, KEY_A to KEY_L and KEY_1
 //     to KEY_0 are all in its key bitmap. Power buttons, video bus, lid and
 //     media-key devices fail this.
 
 #pragma once
+
+#include "handheld.h"
 
 #include <map>
 #include <string>
@@ -45,28 +47,8 @@ struct KeyboardVerdict {
     std::string reason; ///< Why, in plain words, for logs and `keyboard-present --list`.
 };
 
-/// The machine, from DMI (/sys/class/dmi/id/sys_vendor and product_name).
-struct MachineInfo {
-    std::string vendor;
-    std::string product;
-};
-
-struct HandheldModel {
-    const char *vendor;
-    const char *product;
-    const char *name;
-};
-
-/// Handhelds whose built-in keyboard port (i8042) reports a full keyboard
-/// though none is there. A model joins only when a public source shows it
-/// has the same phantom keyboard. DMI names as in the Linux kernel's
-/// drivers/gpu/drm/drm_panel_orientation_quirks.c.
-inline constexpr HandheldModel handheldsWithoutBuiltInKeyboard[] = {
-    {"Valve", "Jupiter", "Steam Deck (LCD)"},
-    {"Valve", "Galileo", "Steam Deck (OLED)"},
-};
-
-/// The table's entry for `machine`, or nullptr.
+/// Handhelds (handheld.h) whose built-in keyboard port reports a full
+/// keyboard though none is there: the entry for `machine`, or nullptr.
 const HandheldModel *handheldWithoutBuiltInKeyboard(const MachineInfo &machine);
 
 /// Bits in one word of a udev key bitmap: the kernel writes `unsigned long`s.
